@@ -295,7 +295,7 @@ object WebViewProxy {
             val p = LocalProxy.port
             if (p > 0) {
                 val config = ProxyConfig.Builder()
-                    .addProxyServer("127.0.0.1:$p")
+                    .addProxyRule("127.0.0.1:$p")
                     .build()
                 controller.setProxyOverride(config, executor) {
                     Log.i(TAG, "WebView proxy set to 127.0.0.1:$p")
