@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Webmini</string>
+    <string name="settings_title">Webmini 设置</string>
+    <string name="ask_webmini">询问 Webmini</string>
+
+    <string name="assistant_section">助手</string>
+    <string name="assistant_title">数字助手</string>
+    <string name="assistant_summary">通过助手手势或按钮打开 Webmini</string>
+    <string name="assistant_button">设为助手</string>
+    <string name="assistant_settings_unavailable">此设备不支持助手设置</string>
+
+    <string name="webview_manager">WebView 管理器</string>
+    <string name="webview_manager_summary">选择此应用使用的 WebView 实现</string>
+    <string name="webview_empty">未找到受支持的 WebView 实现。请在下载标签页中安装一个。</string>
+    <string name="unsupported_message">当前 WebView 实现不受支持。请选择或安装其他实现。</string>
+    <string name="learn_more">了解更多</string>
+    <string name="refresh">刷新</string>
+    <string name="download">下载</string>
+    <string name="unsupported">不支持</string>
+    <string name="webview_optimize_title">优化 WebView 性能</string>
+    <string name="webview_optimize_summary">在所选的 WebView 上强制启用 ignore-gpu-blocklist 和 WebViewSurfaceControl</string>
+
+    <string name="loading_progress_title">显示页面加载进度</string>
+    <string name="loading_progress_summary">页面加载时在加载屏幕顶部显示 Material 进度条</string>
+
+    <string name="text_size_title">文字大小</string>
+    <string name="text_size_summary">缩放页面上的文字。如果所有内容看起来太大，请调小。</string>
+    <string name="text_size_value">%d%%</string>
+    <string name="webview_restart_required">需要重启以应用新的 WebView</string>
+    <string name="webview_pick_another">选择其他 WebView 实现以停止崩溃</string>
+
+    <string name="webview_info_title">为什么要更换 WebView？</string>
+    <string name="webview_info_body">更换 WebView 实现可以修复损坏的功能（例如复制按钮和麦克风访问），还可以大幅提升应用的整体性能。\n\n在华为设备上强烈推荐使用 Thorium WebView。</string>
+    <string name="understood">知道了</string>
+
+    <string name="welcome_title">欢迎使用 Webmini</string>
+    <string name="welcome_body">此应用有一个隐藏的设置菜单，您可以切换到更快的 WebView（推荐 Thorium）并优化性能。\n\n可随时从 Android 的应用信息页面打开：点按“Webmini”旁边的齿轮图标。\n\n注意：要将图片下载或分享为文件，请长按图片并选择“下载/分享图片”。</string>
+
+    <string name="image_actions_title">图片</string>
+    <string name="action_share_image">分享图片</string>
+    <string name="action_download_image">下载图片</string>
+
+    <string name="check_for_updates">检查更新</string>
+    <string name="check_for_updates_summary">在 GitHub 上检查是否有更新版本</string>
+    <string name="update_checking">正在检查更新…</string>
+    <string name="update_up_to_date">已是最新版本</string>
+    <string name="update_available">有可用更新：v%1$s</string>
+
+    <string name="proxy_section">代理</string>
+    <string name="proxy_title">使用 HTTP 代理</string>
+    <string name="proxy_summary">通过上游 HTTP 代理转发 WebView 和下载流量（本地回环，不使用 VPN）</string>
+    <string name="proxy_host_hint">代理主机（例如 192.168.1.2）</string>
+    <string name="proxy_port_hint">端口（例如 7890）</string>
+    <string name="proxy_user_hint">用户名（可选）</string>
+    <string name="proxy_pass_hint">密码（可选）</string>
+    <string name="proxy_note">点击“应用并重启应用”后生效。仅支持 HTTP 代理；凭据以 Proxy-Authorization 发送。</string>
+    <string name="proxy_test">测试连接</string>
+    <string name="proxy_test_running">正在测试代理…</string>
+    <string name="proxy_test_invalid">请输入有效的主机和端口</string>
+    <string name="proxy_test_ok">成功：%1$s</string>
+    <string name="proxy_test_failed">失败：%1$s</string>
+
+    <string name="settings_header">设置</string>
+    <string name="section_webview">WebView</string>
+    <string name="section_interface">界面</string>
+    <string name="section_updates">更新</string>
+    <string name="section_about">关于</string>
+    <string name="about_version_label">版本</string>
+    <string name="about_package_label">包名</string>
+    <string name="apply_restart">应用并重启应用</string>
+    <string name="info_content_desc">信息</string>
+    <string name="loading_content_desc">加载中</string>
+    <string name="send_to_webmini">发送到 Webmini</string>
+    <string name="google_signin_title">Google 登录</string>
+    <string name="google_signin_body">如果 Google 首次拒绝登录，请多次在完整 Gmail 地址和仅用户名之间交替输入。Google 会检查该地址是否为真实 Gmail 账号，通常尝试几次后就会放行。</string>
+    <string name="language_title">语言</string>
+    <string name="language_summary">选择应用语言，或跟随系统语言</string>
+    <string name="language_system">跟随系统</string>
+    <string name="language_english">English</string>
+    <string name="language_simplified_chinese">简体中文</string>
+
+    <string name="share">分享</string>
+    <string name="share_chooser_title">分享</string>
+    <string name="select_file">选择文件</string>
+    <string name="image_share_hint">通过其他应用发送</string>
+    <string name="image_download_hint">保存到 Download 文件夹</string>
+    <string name="webview_tab_installed">已安装</string>
+    <string name="webview_tab_downloader">下载器</string>
+    <string name="ok">确定</string>
+    <string name="cancel">取消</string>
+    <string name="open">打开</string>
+    <string name="retry">重试</string>
+    <string name="close_app">关闭应用</string>
+    <string name="proxy_settings">代理设置</string>
+
+    <string name="no_browser_available">没有可用的浏览器</string>
+    <string name="text_copied">文本已复制，请粘贴到 %1$s</string>
+    <string name="download_starting">正在下载…</string>
+    <string name="download_incomplete">下载未完成。长按图片可打开分享和下载菜单。</string>
+    <string name="download_direct_unavailable">无法直接下载。长按图片可打开分享和下载菜单。</string>
+    <string name="download_starting_named">正在下载 %1$s…</string>
+    <string name="saved_to_download">已保存到 Download/%1$s</string>
+    <string name="download_failed">下载失败：%1$s</string>
+    <string name="download_cancelled_permission">下载已取消：存储权限被拒绝</string>
+    <string name="download_failed_http">下载失败：HTTP %1$d</string>
+    <string name="download_failed_webpage">下载失败：服务器返回了网页（链接可能已过期）</string>
+    <string name="image_loading_to_share">正在加载要分享的图片…</string>
+    <string name="image_downloading">正在下载图片…</string>
+    <string name="failed_message">失败：%1$s</string>
+    <string name="failed_page_not_ready">失败：页面尚未就绪</string>
+    <string name="share_failed_message">分享失败：%1$s</string>
+    <string name="failed_http">失败：HTTP %1$d</string>
+    <string name="failed_returned_webpage">失败：服务器返回了网页</string>
+    <string name="print_no_service">此设备没有打印服务</string>
+    <string name="print_dialog_failed">无法打开打印对话框：%1$s</string>
+    <string name="update_check_failed">检查失败：%1$s</string>
+    <string name="update_available_title">有可用更新</string>
+    <string name="update_available_message">版本 %1$s 已可用。是否在浏览器中打开发布页面？</string>
+    <string name="update_no_releases">未找到发布版本</string>
+    <string name="share_cannot_read_file">无法读取分享的文件</string>
+    <string name="share_process_failed">处理文件失败：%1$s</string>
+    <string name="share_wait_attach">请稍候，文件将自动添加</string>
+    <string name="share_attach_failed">无法自动添加，请点按 + 并选择文件</string>
+    <string name="share_attach_manual">请点按 + 然后选择文件以添加：%1$s</string>
+    <string name="share_failed">分享失败</string>
+    <string name="share_open_failed">无法在 %1$s 中打开分享内容</string>
+    <string name="offline_title">连接问题</string>
+    <string name="offline_message">无法加载 %1$s。请检查网络连接或代理设置后重试。</string>
+    <string name="webview_switch_failed">切换 WebView 失败：%1$s</string>
+
+</resources>

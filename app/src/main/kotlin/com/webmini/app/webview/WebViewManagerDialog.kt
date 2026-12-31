@@ -82,9 +82,7 @@ class WebViewManagerDialog @JvmOverloads constructor(
         }
 
         setTitle(R.string.webview_manager)
-        // A literal English string: Material's default android.R.string.ok is
-        // auto-translated by the framework (e.g. "Aceptar"), and this app is English-only.
-        setPositiveButton("OK", null)
+        setPositiveButton(R.string.ok, null)
         // The listener is a placeholder. show() attaches the real one afterwards so
         // that tapping "Learn more" does not auto-dismiss this dialog.
         setNeutralButton(R.string.learn_more, null)

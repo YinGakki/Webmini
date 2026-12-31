@@ -2,6 +2,7 @@ package com.webmini.app
 
 import android.app.Activity
 import android.app.role.RoleManager
+import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -22,6 +23,10 @@ import com.webmini.app.webview.WebViewManagerDialog
 
 class SettingsActivity : Activity() {
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLanguage.wrap(base))
+    }
+
     private lateinit var checkUpdateButton: Button
     private lateinit var updateStatus: TextView
 
@@ -30,6 +35,7 @@ class SettingsActivity : Activity() {
     private lateinit var proxyUser: EditText
     private lateinit var proxyPass: EditText
     private lateinit var proxyTestStatus: TextView
+    private lateinit var languageValue: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.AppTheme)
@@ -45,6 +51,7 @@ class SettingsActivity : Activity() {
         // appears, so it applies on the next page load without a restart.
         bindPrefSwitch(R.id.loading_progress_switch, App.PREF_LOADING_PROGRESS, "Loading progress bar")
         bindTextSizeSlider()
+        bindLanguage()
         bindProxySettings()
 
         checkUpdateButton = findViewById(R.id.check_update_button)
@@ -154,6 +161,30 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun bindLanguage() {
+        languageValue = findViewById(R.id.language_value)
+        languageValue.text = AppLanguage.label(this, AppLanguage.tag(this))
+        findViewById<android.view.View>(R.id.language_row).setOnClickListener { showLanguageDialog() }
+    }
+
+    private fun showLanguageDialog() {
+        val current = AppLanguage.tag(this)
+        val labels = AppLanguage.options.map { AppLanguage.label(this, it) }.toTypedArray()
+        val checked = AppLanguage.options.indexOf(current).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.language_title)
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                dialog.dismiss()
+                val selected = AppLanguage.options[which]
+                if (selected != current) {
+                    appPrefs.edit().putString(AppLanguage.PREF_LANGUAGE, selected).apply()
+                    restartApp()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
     private fun testProxy() {
         val host = proxyHost.text.toString().trim()
         val port = proxyPort.text.toString().trim().toIntOrNull() ?: 0
@@ -164,7 +195,13 @@ class SettingsActivity : Activity() {
         proxyTestStatus.text = getString(R.string.proxy_test_running)
         ProxyTester.test(host, port, proxyUser.text.toString().trim(), proxyPass.text.toString()) { ok, msg ->
             runOnUiThread {
-                if (!isFinishing && !isDestroyed) proxyTestStatus.text = msg
+                if (!isFinishing && !isDestroyed) {
+                    proxyTestStatus.text = if (ok) {
+                        getString(R.string.proxy_test_ok, msg)
+                    } else {
+                        getString(R.string.proxy_test_failed, msg)
+                    }
+                }
             }
         }
     }
@@ -200,16 +237,20 @@ class SettingsActivity : Activity() {
     ) {
         checkUpdateButton.isEnabled = true
         when {
-            errorMessage != null -> updateStatus.text = "Check failed: $errorMessage"
+            errorMessage != null -> updateStatus.text = if (errorMessage == "No releases found") {
+                getString(R.string.update_no_releases)
+            } else {
+                getString(R.string.update_check_failed, errorMessage)
+            }
             !updateAvailable || releaseUrl == null ->
                 updateStatus.text = getString(R.string.update_up_to_date) + " (v$appVersion)"
             else -> {
                 updateStatus.text = getString(R.string.update_available, latestVersion)
                 MaterialAlertDialogBuilder(this)
-                    .setTitle("Update available")
-                    .setMessage("Version $latestVersion is available. Open the download page in your browser?")
-                    .setPositiveButton("Open") { _, _ -> openInBrowser(releaseUrl) }
-                    .setNegativeButton("Cancel", null)
+                    .setTitle(R.string.update_available_title)
+                    .setMessage(getString(R.string.update_available_message, latestVersion))
+                    .setPositiveButton(R.string.open) { _, _ -> openInBrowser(releaseUrl) }
+                    .setNegativeButton(R.string.cancel, null)
                     .show()
             }
         }

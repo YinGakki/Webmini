@@ -154,7 +154,7 @@
             </intent-filter>
 
             <!-- Receive file shares (any file type — image, document, code, etc.) -->
-            <intent-filter android:label="Send to Webmini">
+            <intent-filter android:label="@string/send_to_webmini">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />

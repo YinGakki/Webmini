@@ -332,9 +332,9 @@ object ProxyTester {
                 socket.getOutputStream().flush()
                 val line = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1).readLine().orEmpty()
                 val ok = line.contains(" 200")
-                callback(ok, if (ok) "OK: $line" else "Failed: $line")
+                callback(ok, line)
             } catch (t: Throwable) {
-                callback(false, "Failed: ${t.message ?: t.javaClass.simpleName}")
+                callback(false, t.message ?: t.javaClass.simpleName)
             } finally {
                 try { socket?.close() } catch (_: Throwable) {}
             }

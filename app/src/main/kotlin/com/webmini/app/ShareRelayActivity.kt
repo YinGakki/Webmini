@@ -2,6 +2,7 @@ package com.webmini.app
 
 import android.app.Activity
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
@@ -42,6 +43,10 @@ import android.util.Log
  * Recents.
  */
 class ShareRelayActivity : Activity() {
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLanguage.wrap(base))
+    }
 
     private var forwarded = false
 
@@ -96,7 +101,7 @@ class ShareRelayActivity : Activity() {
         if (text != null) {
             copyShareToClipboard(text)
         } else {
-            longToast("Couldn't open the share in ${getString(R.string.app_name)}")
+            longToast(getString(R.string.share_open_failed, getString(R.string.app_name)))
         }
     }
 

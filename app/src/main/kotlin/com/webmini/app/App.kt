@@ -1,6 +1,7 @@
 package com.webmini.app
 
 import android.app.Application
+import android.content.Context
 import android.util.Log
 import com.webmini.app.webview.CrashTracker
 import com.webmini.app.webview.Hooker
@@ -28,6 +29,10 @@ import com.webmini.app.webview.WebViewUtil
  * around them.
  */
 class App : Application() {
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLanguage.wrap(base))
+    }
 
     override fun onCreate() {
         super.onCreate()

@@ -217,10 +217,10 @@ internal class WebClients(private val activity: MainActivity) {
             // The overlay is hidden, so its infinite animators would only tick under the dialog.
             loadingScreen.stopLogoAnimation()
             offlineDialog = MaterialAlertDialogBuilder(activity)
-                .setTitle("Connection problem")
-                .setMessage("Couldn't load ${SiteConfig.HOME_HOST}. Check your internet connection or proxy settings and try again.")
+                .setTitle(R.string.offline_title)
+                .setMessage(activity.getString(R.string.offline_message, SiteConfig.HOME_HOST))
                 .setCancelable(false)
-                .setPositiveButton("Retry") { _, _ ->
+                .setPositiveButton(R.string.retry) { _, _ ->
                     offlineDialog = null
                     activity.initialLoadComplete = false
                     // The overlay was hidden while the dialog was up: restart
@@ -230,11 +230,11 @@ internal class WebClients(private val activity: MainActivity) {
                     loadingScreen.syncProgressBar()
                     activity.webView.loadSiteUrl(SiteConfig.HOME_URL)
                 }
-                .setNeutralButton("Proxy settings") { _, _ ->
+                .setNeutralButton(R.string.proxy_settings) { _, _ ->
                     // Dialog stays behind so the user can still tap Retry after returning.
                     activity.startActivity(Intent(activity, SettingsActivity::class.java))
                 }
-                .setNegativeButton("Close app") { _, _ ->
+                .setNegativeButton(R.string.close_app) { _, _ ->
                     offlineDialog = null
                     activity.finishAffinity()
                 }

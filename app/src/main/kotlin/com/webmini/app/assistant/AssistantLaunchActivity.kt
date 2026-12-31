@@ -1,11 +1,13 @@
 package com.webmini.app.assistant
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import com.webmini.app.MainActivity
 import com.webmini.app.ShareRelayActivity
+import com.webmini.app.AppLanguage
 
 /**
  * Transparent trampoline started by [WebminiSession] when the assistant is invoked. It waits
@@ -19,6 +21,10 @@ import com.webmini.app.ShareRelayActivity
  * session starts it).
  */
 class AssistantLaunchActivity : Activity() {
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLanguage.wrap(base))
+    }
 
     private var forwarded = false
 
