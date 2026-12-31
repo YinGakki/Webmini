@@ -1,5 +1,6 @@
 package com.webmini.app
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
@@ -217,7 +218,7 @@ internal class WebClients(private val activity: MainActivity) {
             loadingScreen.stopLogoAnimation()
             offlineDialog = MaterialAlertDialogBuilder(activity)
                 .setTitle("Connection problem")
-                .setMessage("Couldn't load ${SiteConfig.HOME_HOST}. Check your internet connection and try again.")
+                .setMessage("Couldn't load ${SiteConfig.HOME_HOST}. Check your internet connection or proxy settings and try again.")
                 .setCancelable(false)
                 .setPositiveButton("Retry") { _, _ ->
                     offlineDialog = null
@@ -228,6 +229,10 @@ internal class WebClients(private val activity: MainActivity) {
                     loadingScreen.startLogoAnimation()
                     loadingScreen.syncProgressBar()
                     activity.webView.loadSiteUrl(SiteConfig.HOME_URL)
+                }
+                .setNeutralButton("Proxy settings") { _, _ ->
+                    // Dialog stays behind so the user can still tap Retry after returning.
+                    activity.startActivity(Intent(activity, SettingsActivity::class.java))
                 }
                 .setNegativeButton("Close app") { _, _ ->
                     offlineDialog = null
