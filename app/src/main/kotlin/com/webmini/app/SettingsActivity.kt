@@ -29,6 +29,7 @@ class SettingsActivity : Activity() {
     private lateinit var proxyPort: EditText
     private lateinit var proxyUser: EditText
     private lateinit var proxyPass: EditText
+    private lateinit var proxyTestStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.AppTheme)
@@ -139,6 +140,8 @@ class SettingsActivity : Activity() {
         proxyPort = findViewById(R.id.proxy_port_input)
         proxyUser = findViewById(R.id.proxy_user_input)
         proxyPass = findViewById(R.id.proxy_pass_input)
+        proxyTestStatus = findViewById(R.id.proxy_test_status)
+        findViewById<Button>(R.id.proxy_test_button).setOnClickListener { testProxy() }
 
         switch.isChecked = prefs.getBoolean(ProxySettings.PREF_PROXY_ENABLED, false)
         proxyHost.setText(prefs.getString(ProxySettings.PREF_PROXY_HOST, ""))
@@ -148,6 +151,21 @@ class SettingsActivity : Activity() {
 
         switch.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(ProxySettings.PREF_PROXY_ENABLED, checked).apply()
+        }
+    }
+
+    private fun testProxy() {
+        val host = proxyHost.text.toString().trim()
+        val port = proxyPort.text.toString().trim().toIntOrNull() ?: 0
+        if (host.isEmpty() || port !in 1..65535) {
+            proxyTestStatus.text = getString(R.string.proxy_test_invalid)
+            return
+        }
+        proxyTestStatus.text = getString(R.string.proxy_test_running)
+        ProxyTester.test(host, port, proxyUser.text.toString().trim(), proxyPass.text.toString()) { ok, msg ->
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) proxyTestStatus.text = msg
+            }
         }
     }
 

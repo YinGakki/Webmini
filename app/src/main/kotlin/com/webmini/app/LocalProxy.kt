@@ -310,3 +310,34 @@ object WebViewProxy {
         }
     }
 }
+
+/** Tests the upstream HTTP proxy by opening a CONNECT tunnel to www.google.com:443. */
+object ProxyTester {
+    fun test(host: String, port: Int, user: String, password: String, callback: (Boolean, String) -> Unit) {
+        Thread({
+            var socket: Socket? = null
+            try {
+                socket = Socket()
+                socket.connect(InetSocketAddress(host, port), 8000)
+                socket.soTimeout = 8000
+                val auth = if (user.isNotEmpty()) {
+                    "Proxy-Authorization: Basic " + Base64.encodeToString(
+                        "$user:$password".toByteArray(Charsets.UTF_8), Base64.NO_WRAP
+                    ) + "\r\n"
+                } else {
+                    ""
+                }
+                val req = "CONNECT www.google.com:443 HTTP/1.1\r\nHost: www.google.com:443\r\n$auth\r\n"
+                socket.getOutputStream().write(req.toByteArray(Charsets.ISO_8859_1))
+                socket.getOutputStream().flush()
+                val line = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1).readLine().orEmpty()
+                val ok = line.contains(" 200")
+                callback(ok, if (ok) "OK: $line" else "Failed: $line")
+            } catch (t: Throwable) {
+                callback(false, "Failed: ${t.message ?: t.javaClass.simpleName}")
+            } finally {
+                try { socket?.close() } catch (_: Throwable) {}
+            }
+        }, "webmini-proxy-test").apply { isDaemon = true }.start()
+    }
+}
