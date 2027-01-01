@@ -104,7 +104,7 @@ class BlobDownloaderInterface(private val context: Context) {
             file.delete()
             throw e
         }
-        return FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+        return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }
 
     private fun showToast(message: String) {

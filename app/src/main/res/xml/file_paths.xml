@@ -6,4 +6,6 @@
     <external-files-path name="external_files_root" path="." />
     <files-path name="internal" path="." />
     <cache-path name="app_cache" path="." />
+    <!-- Public Downloads folder used by the AI Studio module's legacy (API < 29) saves -->
+    <external-path name="public_downloads" path="Download/" />
 </paths>

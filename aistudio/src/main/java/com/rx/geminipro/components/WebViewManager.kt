@@ -133,7 +133,7 @@ class WebViewManager(
 
                 photoUri = FileProvider.getUriForFile(
                     context,
-                    "${context.packageName}.provider",
+                    "${context.packageName}.fileprovider",
                     photoFile
                 )
 
