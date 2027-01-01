@@ -672,6 +672,6 @@ class MainActivity : Activity() {
     private companion object {
         const val TAG = SiteConfig.LOG_TAG
         const val SPLASH_FADE_MS = 300L
-        const val REQUEST_SAVE_TEXT = 1001
+        const val REQUEST_SAVE_TEXT = 1005
     }
 }
