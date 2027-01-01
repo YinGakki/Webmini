@@ -51,6 +51,7 @@ class App : Application() {
 
         runCatching {
             LocalProxy.start(applicationContext)
+            com.rx.geminipro.AiDownloadProxy.port = LocalProxy.port
             WebViewProxy.apply()
         }.onFailure { Log.e(TAG, "proxy init failed", it) }
 

@@ -4,10 +4,14 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
 import android.content.Context
+import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.util.Log
 import android.view.View
@@ -29,10 +33,17 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.rx.geminipro.AiDownloadProxy
 import com.rx.geminipro.BuildConfig
 import com.rx.geminipro.utils.network.BlobDownloaderInterface
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.lang.ref.WeakReference
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.URL
 
 
 private const val TAG = "WebViewManager"
@@ -349,23 +360,74 @@ class WebViewManager(
     }
 
     private fun handleStandardDownload(url: String, userAgent: String, contentDisposition: String, mimeType: String) {
-        try {
-            val request = DownloadManager.Request(url.toUri()).apply {
-                setMimeType(mimeType)
-                addRequestHeader("User-Agent", userAgent)
-                addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url))
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                val filename = URLUtil.guessFileName(url, contentDisposition, mimeType)
-                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
-                setTitle(filename)
-                setDescription("Downloading file...")
+        val proxyPort = AiDownloadProxy.port
+        val cookies = CookieManager.getInstance().getCookie(url)
+        Thread({
+            var connection: HttpURLConnection? = null
+            try {
+                val proxy = if (proxyPort > 0) {
+                    Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxyPort))
+                } else {
+                    Proxy.NO_PROXY
+                }
+                connection = (URL(url).openConnection(proxy) as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    instanceFollowRedirects = true
+                    connectTimeout = 15_000
+                    readTimeout = 60_000
+                    setRequestProperty("User-Agent", userAgent)
+                    if (!cookies.isNullOrEmpty()) setRequestProperty("Cookie", cookies)
+                    setRequestProperty("Accept", "*/*")
+                    setRequestProperty("Accept-Encoding", "identity")
+                }
+                val code = connection.responseCode
+                if (code !in 200..399) {
+                    postToast("Download failed: HTTP $code")
+                    return@Thread
+                }
+                val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                val resolvedMime = connection.contentType
+                    ?.substringBefore(';')?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: mimeType.ifEmpty { "application/octet-stream" }
+                connection.inputStream.use { input ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val resolver = context.contentResolver
+                        val values = ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                            put(MediaStore.MediaColumns.MIME_TYPE, resolvedMime)
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                            put(MediaStore.MediaColumns.IS_PENDING, 1)
+                        }
+                        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                            ?: throw IOException("Could not create MediaStore entry")
+                        try {
+                            resolver.openOutputStream(uri)?.use { output -> input.copyTo(output) }
+                                ?: throw IOException("Could not open output stream")
+                            values.clear()
+                            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                            resolver.update(uri, values, null, null)
+                        } catch (e: Exception) {
+                            resolver.delete(uri, null, null)
+                            throw e
+                        }
+                    } else {
+                        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                        if (!dir.exists() && !dir.mkdirs()) throw IOException("Could not create Downloads directory")
+                        FileOutputStream(File(dir, fileName)).use { output -> input.copyTo(output) }
+                    }
+                }
+                postToast("Saved to Downloads: $fileName")
+            } catch (e: Exception) {
+                Log.e(TAG, "Download failed for URL: $url", e)
+                postToast("Download failed: ${e.message}")
+            } finally {
+                connection?.disconnect()
             }
-            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            dm.enqueue(request)
-            onShowToast("Starting download: ${URLUtil.guessFileName(url, contentDisposition, mimeType)}")
-        } catch (e: Exception) {
-            Log.e(TAG, "Download failed for URL: $url", e)
-            onShowToast("Download failed: ${e.message}")
-        }
+        }, "aistudio-download").start()
+    }
+
+    private fun postToast(message: String) {
+        Handler(Looper.getMainLooper()).post { onShowToast(message) }
     }
 }

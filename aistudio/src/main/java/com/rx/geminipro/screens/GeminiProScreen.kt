@@ -14,6 +14,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -337,6 +338,7 @@ private fun BoxScope.MenuHandles(
     Box(
         modifier = Modifier
             .statusBarsPadding()
+            .padding(top = 8.dp)
             .align(Alignment.TopCenter)
             .width(80.dp)
             .height(60.dp)
@@ -349,7 +351,8 @@ private fun BoxScope.MenuHandles(
     )
 
     val animatedColor by animateColorAsState(
-        targetValue = if (isHighlighting) MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f) else Color.Transparent,
+        targetValue = if (isHighlighting) MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+        else MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f),
         animationSpec = tween(durationMillis = 500),
         label = "menuHighlightColor"
     )
@@ -361,12 +364,7 @@ private fun BoxScope.MenuHandles(
             .width(30.dp)
             .fillMaxHeight(0.4f)
             .background(animatedColor)
-            .pointerInput(Unit) {
-                detectVerticalDragGestures { change, _ ->
-                    onOpenMenu()
-                    change.consume()
-                }
-            }
+            .clickable { onOpenMenu() }
     )
 }
 
