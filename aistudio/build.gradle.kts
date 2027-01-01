@@ -7,7 +7,8 @@ plugins {
 
 android {
     namespace = "com.rx.geminipro"
-    compileSdk = 36
+    compileSdk = 37
+    compileSdkMinor = 0
 
     defaultConfig {
         minSdk = 24

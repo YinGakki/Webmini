@@ -6,12 +6,13 @@ plugins {
 
 android {
     namespace = "com.webmini.app"
-    compileSdk = 36
+    compileSdk = 37
+    compileSdkMinor = 0
 
     defaultConfig {
         applicationId = "com.webmini.app"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 27
         versionName = "3.0"
     }
