@@ -54,7 +54,7 @@
     <string name="proxy_port_hint">端口（例如 7890）</string>
     <string name="proxy_user_hint">用户名（可选）</string>
     <string name="proxy_pass_hint">密码（可选）</string>
-    <string name="proxy_note">点击“应用并重启应用”后生效。仅支持 HTTP 代理；凭据以 Proxy-Authorization 发送。</string>
+    <string name="proxy_note">切换开关或返回页面后自动生效，无需重启。仅支持 HTTP 代理；凭据以 Proxy-Authorization 发送。</string>
     <string name="proxy_test">测试连接</string>
     <string name="proxy_test_running">正在测试代理…</string>
     <string name="proxy_test_invalid">请输入有效的主机和端口</string>

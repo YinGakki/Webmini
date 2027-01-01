@@ -16,8 +16,11 @@ import java.net.Proxy
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.atomic.AtomicInteger
 
-/** Proxy settings saved in SharedPreferences. Changes take effect after an app restart. */
+/** Proxy settings saved in SharedPreferences. Changes apply live via LocalProxy.start + WebViewProxy.apply. */
 object ProxySettings {
     const val PREF_PROXY_ENABLED = "proxy_enabled"
     const val PREF_PROXY_HOST = "proxy_host"
@@ -58,6 +61,11 @@ object LocalProxy {
     private const val TAG = SiteConfig.LOG_TAG
     private const val CONNECT_TIMEOUT_MS = 15_000
 
+    private val threadCounter = AtomicInteger(1)
+    private val pool = Executors.newCachedThreadPool(ThreadFactory { r ->
+        Thread(r, "webmini-proxy-${threadCounter.getAndIncrement()}").apply { isDaemon = true }
+    })
+
     @Volatile
     private var server: ServerSocket? = null
 
@@ -72,28 +80,33 @@ object LocalProxy {
 
     @Synchronized
     fun start(context: Context): Int {
-        stopLocked()
         val cfg = ProxySettings.read(context)
-        if (!cfg.usable) return 0
+        if (!cfg.usable) {
+            stopLocked()
+            return 0
+        }
+        val auth = if (cfg.user.isNotEmpty()) {
+            "Basic " + Base64.encodeToString(
+                "${cfg.user}:${cfg.password}".toByteArray(Charsets.UTF_8),
+                Base64.NO_WRAP,
+            )
+        } else {
+            null
+        }
+        val desired = Upstream(cfg.host, cfg.port, auth)
+        val existing = server
+        if (existing != null && !existing.isClosed && upstream == desired && port > 0) {
+            return port
+        }
+
+        stopLocked()
         return try {
             val socket = ServerSocket()
             socket.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 50)
-            val auth = if (cfg.user.isNotEmpty()) {
-                "Basic " + Base64.encodeToString(
-                    "${cfg.user}:${cfg.password}".toByteArray(Charsets.UTF_8),
-                    Base64.NO_WRAP,
-                )
-            } else {
-                null
-            }
-            val up = Upstream(cfg.host, cfg.port, auth)
             server = socket
-            upstream = up
+            upstream = desired
             port = socket.localPort
-            Thread({ acceptLoop(socket, up) }, "webmini-proxy-accept").apply {
-                isDaemon = true
-                start()
-            }
+            pool.execute { acceptLoop(socket, desired) }
             Log.i(TAG, "Local proxy 127.0.0.1:$port -> ${cfg.host}:${cfg.port}")
             port
         } catch (t: Throwable) {
@@ -129,10 +142,7 @@ object LocalProxy {
             } catch (_: Throwable) {
                 break
             }
-            Thread({ handle(client, up) }, "webmini-proxy-conn").apply {
-                isDaemon = true
-                start()
-            }
+            pool.execute { handle(client, up) }
         }
     }
 
@@ -171,12 +181,15 @@ object LocalProxy {
                 cout.flush()
                 client.soTimeout = 0
                 upSocket.soTimeout = 0
-                val upThread = Thread({ pump(cin, uout) }, "webmini-proxy-c2u").apply {
-                    isDaemon = true
-                    start()
+                val upstreamSocket = upSocket
+                val upTask = pool.submit {
+                    pump(cin, uout)
+                    runCatching { upstreamSocket.shutdownOutput() }
                 }
                 pump(uin, cout)
-                upThread.join(2_000)
+                runCatching { client.shutdownOutput() }
+                runCatching { upTask.get(500, java.util.concurrent.TimeUnit.MILLISECONDS) }
+                upTask.cancel(true)
             } else {
                 // Plain HTTP through an HTTP proxy: keep the absolute-form request line and add auth.
                 upSocket = connect(up)
@@ -204,17 +217,21 @@ object LocalProxy {
                 sb.append("Connection: close\r\n\r\n")
                 uout.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
                 uout.flush()
-                val bodyLength = contentLength(lines)
-                if (bodyLength > 0) {
-                    val buf = ByteArray(8192)
-                    var remaining = bodyLength
-                    while (remaining > 0) {
-                        val n = cin.read(buf, 0, minOf(buf.size, remaining))
-                        if (n <= 0) break
-                        uout.write(buf, 0, n)
-                        remaining -= n
+                if (isChunked(lines)) {
+                    forwardChunkedBody(cin, uout)
+                } else {
+                    val bodyLength = contentLength(lines)
+                    if (bodyLength > 0) {
+                        val buf = ByteArray(8192)
+                        var remaining = bodyLength
+                        while (remaining > 0) {
+                            val n = cin.read(buf, 0, minOf(buf.size, remaining))
+                            if (n <= 0) break
+                            uout.write(buf, 0, n)
+                            remaining -= n
+                        }
+                        uout.flush()
                     }
-                    uout.flush()
                 }
                 pump(uin, cout)
             }
@@ -243,6 +260,62 @@ object LocalProxy {
         lines.drop(1)
             .firstOrNull { it.lowercase().startsWith("content-length:") }
             ?.substringAfter(":")?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+
+    private fun isChunked(lines: List<String>): Boolean =
+        lines.drop(1).any {
+            val lower = it.lowercase()
+            lower.startsWith("transfer-encoding:") && lower.contains("chunked")
+        }
+
+    private fun forwardChunkedBody(input: InputStream, output: OutputStream) {
+        while (true) {
+            val sizeLine = readLineCrlf(input) ?: break
+            output.write(sizeLine)
+            output.write("\r\n".toByteArray(Charsets.ISO_8859_1))
+            val hex = String(sizeLine, Charsets.ISO_8859_1).substringBefore(';').trim()
+            val chunkSize = hex.toIntOrNull(16) ?: break
+            if (chunkSize == 0) {
+                // Forward trailing headers up to the final empty line.
+                while (true) {
+                    val trailer = readLineCrlf(input) ?: break
+                    output.write(trailer)
+                    output.write("\r\n".toByteArray(Charsets.ISO_8859_1))
+                    if (trailer.isEmpty()) break
+                }
+                output.flush()
+                break
+            }
+            val buf = ByteArray(8192)
+            var remaining = chunkSize
+            while (remaining > 0) {
+                val n = input.read(buf, 0, minOf(buf.size, remaining))
+                if (n <= 0) return
+                output.write(buf, 0, n)
+                remaining -= n
+            }
+            val cr = input.read()
+            val lf = input.read()
+            if (cr >= 0) output.write(cr)
+            if (lf >= 0) output.write(lf)
+            output.flush()
+        }
+    }
+
+    private fun readLineCrlf(input: InputStream): ByteArray? {
+        val out = ByteArrayOutputStream()
+        var prev = -1
+        while (out.size() < 8192) {
+            val b = input.read()
+            if (b < 0) return if (out.size() == 0) null else out.toByteArray()
+            if (prev == 13 && b == 10) {
+                val bytes = out.toByteArray()
+                return bytes.copyOf(bytes.size - 1)
+            }
+            out.write(b)
+            prev = b
+        }
+        return out.toByteArray()
+    }
 
     /** Reads request/response headers up to the blank line and returns them without the final CRLFCRLF. */
     private fun readHead(input: InputStream): String? {

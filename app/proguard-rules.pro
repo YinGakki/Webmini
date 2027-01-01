@@ -4,6 +4,11 @@
 # libraries (Material, androidx, etc.).
 -keep class com.webmini.app.** { *; }
 
+# Keep AI Studio bridge/proxy entry points intact under R8.
+-keep class com.rx.geminipro.AiDownloadProxy { *; }
+-keep class com.rx.geminipro.utils.network.BlobDownloaderInterface { *; }
+-keep class com.rx.geminipro.utils.network.WebAppInterface { *; }
+
 # ─── @JavascriptInterface methods ─────────────────────────────────────
 # WebView calls these by name from JavaScript. They must not be renamed.
 -keepclassmembers class * {

@@ -25,7 +25,7 @@ object SiteConfig {
     const val IMAGE_FILE_PREFIX = "gemini_image_"
 
     /** GitHub repository whose releases the Settings update check reads. */
-    const val RELEASES_REPO = "MrHuaweiFan/Webmini"
+    const val RELEASES_REPO = "YinGakki/Webmini"
     const val UPDATER_USER_AGENT = "Webmini-Android-Updater/2.0"
 
     /**

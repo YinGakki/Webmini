@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -37,7 +38,6 @@ class BlobDownloaderInterface(private val context: Context) {
 
         try {
             val cleanBase64 = cleanBase64Payload(base64Data)
-
             val decodedBytes = Base64.decode(cleanBase64, Base64.DEFAULT)
 
             val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: "bin"
@@ -46,17 +46,16 @@ class BlobDownloaderInterface(private val context: Context) {
             val targetUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 saveToMediaStore(filename, mimeType, decodedBytes)
             } else {
-                saveToLegacyDownloads(filename, decodedBytes)
+                saveToLegacyDownloads(filename, mimeType, decodedBytes)
             }
 
             Log.d(TAG, "File saved with URI: $targetUri")
 
-            showToast("Saved to Downloads: $filename")
+            showToast(context.getString(R.string.ai_saved_to_downloads, filename))
             showDownloadCompleteNotification(filename, targetUri, mimeType)
-
         } catch (e: Exception) {
             Log.e(TAG, "Blob download failed", e)
-            showToast("Download failed: ${e.message}")
+            showToast(context.getString(R.string.ai_download_failed, e.message ?: ""))
         }
     }
 
@@ -67,7 +66,6 @@ class BlobDownloaderInterface(private val context: Context) {
             put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
             put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-            // Keep the entry hidden from other apps until the write has finished.
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
@@ -81,14 +79,13 @@ class BlobDownloaderInterface(private val context: Context) {
             val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             resolver.update(uri, published, null, null)
         } catch (e: Exception) {
-            // Don't leave an empty or half-written file behind in Downloads.
             resolver.delete(uri, null, null)
             throw e
         }
         return uri
     }
 
-    private fun saveToLegacyDownloads(filename: String, bytes: ByteArray): Uri {
+    private fun saveToLegacyDownloads(filename: String, mimeType: String, bytes: ByteArray): Uri {
         val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         if (!downloadsDir.exists()) {
             val created = downloadsDir.mkdirs()
@@ -104,6 +101,7 @@ class BlobDownloaderInterface(private val context: Context) {
             file.delete()
             throw e
         }
+        MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(mimeType), null)
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }
 
@@ -119,7 +117,11 @@ class BlobDownloaderInterface(private val context: Context) {
             val channelId = "blob_downloads"
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channel = NotificationChannel(channelId, "Downloads", NotificationManager.IMPORTANCE_HIGH)
+                val channel = NotificationChannel(
+                    channelId,
+                    context.getString(R.string.ai_notification_downloads_channel),
+                    NotificationManager.IMPORTANCE_HIGH,
+                )
                 notificationManager.createNotificationChannel(channel)
             }
 
@@ -129,13 +131,15 @@ class BlobDownloaderInterface(private val context: Context) {
             }
 
             val pendingIntent = PendingIntent.getActivity(
-                context, 0, intent,
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                context,
+                0,
+                intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
 
             val notification = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.google_gemini_icon)
-                .setContentTitle("Saved")
+                .setContentTitle(context.getString(R.string.ai_notification_saved))
                 .setContentText(filename)
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)

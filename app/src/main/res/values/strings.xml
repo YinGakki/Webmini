@@ -62,7 +62,7 @@
     <string name="proxy_port_hint">Port (e.g. 7890)</string>
     <string name="proxy_user_hint">Username (optional)</string>
     <string name="proxy_pass_hint">Password (optional)</string>
-    <string name="proxy_note">Takes effect after Apply &amp; restart. Only HTTP proxies are supported; credentials are sent as Proxy-Authorization.</string>
+    <string name="proxy_note">Changes apply automatically when toggled or leaving Settings. Only HTTP proxies are supported; credentials are sent as Proxy-Authorization.</string>
     <string name="proxy_test">Test connection</string>
     <string name="proxy_test_running">Testing proxy…</string>
     <string name="proxy_test_invalid">Enter a valid host and port</string>

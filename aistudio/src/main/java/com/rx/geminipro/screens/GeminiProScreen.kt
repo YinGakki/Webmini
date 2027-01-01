@@ -1,64 +1,135 @@
 package com.rx.geminipro.screens
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.rx.geminipro.R
-import com.rx.geminipro.components.*
-import com.rx.geminipro.utils.permissions.GetPermissions
-import com.rx.geminipro.viewmodels.*
+import com.rx.geminipro.components.AdditionalMenu
+import com.rx.geminipro.components.GeminiWebViewer
+import com.rx.geminipro.components.MenuItemData
+import com.rx.geminipro.viewmodels.ClipboardContentType
+import com.rx.geminipro.viewmodels.GeminiSideEffect
+import com.rx.geminipro.viewmodels.GeminiUiEvent
+import com.rx.geminipro.viewmodels.GeminiViewModel
 import kotlinx.coroutines.delay
-
 
 @Composable
 fun GeminiProScreen(
     modifier: Modifier = Modifier,
     viewModel: GeminiViewModel = hiltViewModel(),
+    onWebViewAttached: (WebView) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-    val clipboardManager = LocalContext.current.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val clipboardManager = remember(context) {
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    }
 
     var webView by remember { mutableStateOf<WebView?>(null) }
-
-    var showAdditionalMenu by remember { mutableStateOf(value = false) }
-    var showDiagram by remember { mutableStateOf(value = false) }
-    var showHtmlPreview by remember { mutableStateOf(value = false) }
-    var clipboardText by remember { mutableStateOf(value = "") }
-    var isHighlightingMenu by remember { mutableStateOf(value = false) }
-
+    var showAdditionalMenu by remember { mutableStateOf(false) }
+    var showDiagram by remember { mutableStateOf(false) }
+    var showHtmlPreview by remember { mutableStateOf(false) }
+    var clipboardText by remember { mutableStateOf("") }
+    var pendingSaveText by remember { mutableStateOf<String?>(null) }
+    var isHighlightingMenu by remember { mutableStateOf(false) }
     var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingWebPermission by remember { mutableStateOf<PermissionRequest?>(null) }
 
+    val spoofHeaders = remember { mapOf("X-Requested-With" to "") }
+
+    fun readCurrentClipboard(): String? = try {
+        val clip = clipboardManager.primaryClip
+        if (clip != null && clip.itemCount > 0) {
+            clip.getItemAt(0).coerceToText(context)?.toString()
+        } else {
+            null
+        }
+    } catch (_: Exception) {
+        null
+    }
 
     val isKeyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     LaunchedEffect(isKeyboardVisible) {
         viewModel.onEvent(GeminiUiEvent.KeyboardVisibilityChanged(isKeyboardVisible))
+    }
+
+    // --- On-demand runtime permissions for WebView camera/mic requests ---
+    val webPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        val req = pendingWebPermission
+        pendingWebPermission = null
+        if (req != null) {
+            val allGranted = results.values.all { it }
+            if (allGranted) {
+                runCatching { req.grant(req.resources) }
+            } else {
+                runCatching { req.deny() }
+            }
+        }
     }
 
     // --- File Picker Setup ---
@@ -70,18 +141,14 @@ fun GeminiProScreen(
 
         val uris: Array<Uri> = if (result.resultCode == Activity.RESULT_OK) {
             val data = result.data
-
             if (data?.data != null) {
                 arrayOf(data.data!!)
-            }
-            else if (data?.clipData != null) {
+            } else if (data?.clipData != null) {
                 val clip = data.clipData!!
                 List(clip.itemCount) { clip.getItemAt(it).uri }.toTypedArray()
-            }
-            else if (tempCameraUri != null) {
+            } else if (tempCameraUri != null) {
                 arrayOf(tempCameraUri!!)
-            }
-            else {
+            } else {
                 emptyArray()
             }
         } else {
@@ -97,9 +164,20 @@ fun GeminiProScreen(
     val documentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
-        uri?.let {
-            context.contentResolver.openOutputStream(it)?.use { stream ->
-                stream.write(clipboardText.toByteArray())
+        val textToSave = pendingSaveText
+        pendingSaveText = null
+        if (uri != null && textToSave != null) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(textToSave.toByteArray())
+                }
+                Toast.makeText(context, context.getString(R.string.ai_text_saved), Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.ai_save_failed, e.message ?: ""),
+                    Toast.LENGTH_LONG,
+                ).show()
             }
         }
     }
@@ -107,33 +185,39 @@ fun GeminiProScreen(
     // --- Side Effect Handler ---
     LaunchedEffect(Unit) {
         viewModel.sideEffectFlow.collect { effect ->
-            val currentWebView = webView ?: return@collect
             when (effect) {
-                is GeminiSideEffect.LaunchIntent -> context.startActivity(effect.intent)
-                is GeminiSideEffect.ShowToast -> Toast.makeText(
-                    context,
-                    effect.message,
-                    Toast.LENGTH_SHORT,
-                ).show()
-
-                is GeminiSideEffect.LaunchSaveToFile -> documentLauncher.launch("gemini-note.txt")
-                is GeminiSideEffect.WebViewGoBack -> currentWebView.goBack()
-                is GeminiSideEffect.WebViewReload -> currentWebView.reload()
-                is GeminiSideEffect.WebViewGoForward -> currentWebView.goForward()
-                is GeminiSideEffect.LoadUrl -> currentWebView.loadUrl(effect.url)
+                is GeminiSideEffect.CloseActivity -> (context as? Activity)?.finish()
+                is GeminiSideEffect.LaunchIntent -> runCatching { context.startActivity(effect.intent) }
+                is GeminiSideEffect.ShowToast -> Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                is GeminiSideEffect.LaunchSaveToFile -> {
+                    val text = readCurrentClipboard()
+                    if (text.isNullOrEmpty()) {
+                        Toast.makeText(context, context.getString(R.string.ai_clipboard_empty), Toast.LENGTH_SHORT).show()
+                    } else {
+                        pendingSaveText = text
+                        documentLauncher.launch("aistudio-note.txt")
+                    }
+                }
+                is GeminiSideEffect.WebViewGoBack -> webView?.goBack()
+                is GeminiSideEffect.WebViewReload -> webView?.reload()
+                is GeminiSideEffect.WebViewGoForward -> webView?.goForward()
+                is GeminiSideEffect.LoadUrl -> webView?.loadUrl(effect.url, spoofHeaders)
             }
         }
     }
 
-    // --- Clipboard Monitor ---
-    LaunchedEffect(clipboardManager) {
-        clipboardManager.addPrimaryClipChangedListener {
-            val clipData = clipboardManager.primaryClip
-            if ((clipData != null) && (clipData.itemCount > 0)) {
-                val text = clipData.getItemAt(0).text.toString()
+    // --- Clipboard Monitor (cleaned up on dispose) ---
+    DisposableEffect(clipboardManager) {
+        val listener = ClipboardManager.OnPrimaryClipChangedListener {
+            val text = readCurrentClipboard()
+            if (!text.isNullOrEmpty()) {
                 clipboardText = text
                 viewModel.onClipboardTextChanged(text)
             }
+        }
+        clipboardManager.addPrimaryClipChangedListener(listener)
+        onDispose {
+            clipboardManager.removePrimaryClipChangedListener(listener)
         }
     }
 
@@ -142,7 +226,6 @@ fun GeminiProScreen(
         viewModel.onEvent(GeminiUiEvent.BackButtonPressed)
     }
 
-
     // --- Menu Highlight Animation Trigger ---
     LaunchedEffect(uiState.isMenuLeft) {
         isHighlightingMenu = true
@@ -150,38 +233,56 @@ fun GeminiProScreen(
         isHighlightingMenu = false
     }
 
-    // --- UI Layer ---
-    GetPermissions(context)
-
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
         GeminiWebViewer(
-            modifier = modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding(),
             filePathCallbackState = filePathCallbackState,
             filePickerLauncher = filePickerLauncher,
             isVideoSelectionMode = uiState.isVideoSelectionMode,
             isAudioSelectionMode = uiState.isAudioSelectionMode,
             onWebViewCreated = { createdWebView ->
                 webView = createdWebView
+                onWebViewAttached(createdWebView)
             },
             onProgressChanged = { progress ->
                 viewModel.onEvent(GeminiUiEvent.LoadingProgressChanged(progress))
             },
-            onPageFinished = { webView, _ ->
+            onPageFinished = { wv, _ ->
                 viewModel.onEvent(
                     GeminiUiEvent.WebViewNavigated(
-                        canGoBack = webView.canGoBack(),
-                        url = webView.url,
-                    )
+                        canGoBack = wv.canGoBack(),
+                        url = wv.url,
+                    ),
                 )
                 viewModel.onEvent(GeminiUiEvent.ApplicationReady)
             },
-            onCameraTmpFileCreated = { 
-                tempCameraUri = it 
-            }
+            onCameraTmpFileCreated = { tempCameraUri = it },
+            onWebPermissionRequest = { request ->
+                val needed = mutableListOf<String>()
+                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in request.resources) {
+                    needed += Manifest.permission.CAMERA
+                }
+                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in request.resources) {
+                    needed += Manifest.permission.RECORD_AUDIO
+                }
+                val missing = needed.filter {
+                    ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                }
+                if (missing.isEmpty()) {
+                    runCatching { request.grant(request.resources) }
+                } else {
+                    pendingWebPermission?.let { runCatching { it.deny() } }
+                    pendingWebPermission = request
+                    webPermissionLauncher.launch(missing.toTypedArray())
+                }
+            },
         )
 
         BrowserProgressBar(progress = uiState.loadingProgress)
@@ -190,13 +291,13 @@ fun GeminiProScreen(
 
         VideoModeIndicator(
             isVideoVisible = uiState.isVideoSelectionMode,
-            isAudioVisible = uiState.isAudioSelectionMode
+            isAudioVisible = uiState.isAudioSelectionMode,
         )
 
         PreviewButtons(
             clipboardContentType = uiState.clipboardContentType,
             onShowDiagram = { showDiagram = true },
-            onShowHtml = { showHtmlPreview = true }
+            onShowHtml = { showHtmlPreview = true },
         )
 
         if (!uiState.isKeyboardVisible) {
@@ -204,14 +305,14 @@ fun GeminiProScreen(
                 isMenuLeft = uiState.isMenuLeft,
                 isHighlighting = isHighlightingMenu,
                 onReload = { viewModel.onEvent(GeminiUiEvent.ReloadPageClicked) },
-                onOpenMenu = { showAdditionalMenu = true }
+                onOpenMenu = { showAdditionalMenu = true },
             )
         }
 
         if (showAdditionalMenu) {
             AdditionalMenu(
                 onClose = { showAdditionalMenu = false },
-                items = rememberMenuItems(viewModel::onEvent, uiState.isMenuLeft)
+                items = rememberMenuItems(viewModel::onEvent, uiState.isMenuLeft),
             )
         }
 
@@ -219,31 +320,21 @@ fun GeminiProScreen(
             isDiagramVisible = showDiagram,
             clipboardText = clipboardText,
             onBack = { showDiagram = false },
-            onClose = { showDiagram = false }
+            onClose = { showDiagram = false },
         )
 
         HtmlPreviewScreen(
             isHtmlPreviewVisible = showHtmlPreview,
             clipboardText = clipboardText,
             onBack = { showHtmlPreview = false },
-            onClose = { showHtmlPreview = false }
+            onClose = { showHtmlPreview = false },
         )
-
-        if (uiState.updateInfo != null) {
-            UpdateAvailableDialog(
-                newVersion = uiState.updateInfo!!.version,
-                changelog = uiState.updateInfo!!.changelog,
-                onDismiss = { viewModel.onEvent(GeminiUiEvent.DismissUpdateDialog) },
-                onDownload = { viewModel.onEvent(GeminiUiEvent.UpdateClicked) },
-                onSkipVersion = { viewModel.onEvent(GeminiUiEvent.SkipUpdateClicked) }
-            )
-        }
     }
 }
 
 @Composable
 fun BoxScope.BrowserProgressBar(progress: Int) {
-    val isVisible = ((progress in 1..99))
+    val isVisible = progress in 1..99
 
     AnimatedVisibility(
         visible = isVisible,
@@ -253,7 +344,7 @@ fun BoxScope.BrowserProgressBar(progress: Int) {
             .fillMaxWidth()
             .statusBarsPadding()
             .height(4.dp)
-            .align(Alignment.TopCenter)
+            .align(Alignment.TopCenter),
     ) {
         LinearProgressIndicator(
             progress = { progress / 100f },
@@ -267,8 +358,8 @@ fun BoxScope.BrowserProgressBar(progress: Int) {
 @Composable
 private fun BoxScope.VideoModeIndicator(
     isVideoVisible: Boolean,
-    isAudioVisible: Boolean
-){
+    isAudioVisible: Boolean,
+) {
     val isVisible = isVideoVisible || isAudioVisible
     val textRes = if (isAudioVisible) R.string.tap_and_hold_audio else R.string.tap_and_hold_video
     val bgColor = if (isAudioVisible) Color(0xFF4CAF50) else Color(0xFF2196F3)
@@ -280,21 +371,21 @@ private fun BoxScope.VideoModeIndicator(
         modifier = Modifier
             .align(Alignment.TopCenter)
             .fillMaxWidth()
-            .statusBarsPadding()
+            .statusBarsPadding(),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(70.dp)
-                .background(bgColor.copy(alpha = 0.8f))
+                .background(bgColor.copy(alpha = 0.85f))
                 .padding(8.dp),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = stringResource(textRes),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
             )
         }
     }
@@ -304,7 +395,7 @@ private fun BoxScope.VideoModeIndicator(
 private fun BoxScope.PreviewButtons(
     clipboardContentType: ClipboardContentType,
     onShowDiagram: () -> Unit,
-    onShowHtml: () -> Unit
+    onShowHtml: () -> Unit,
 ) {
     val isVisible = clipboardContentType != ClipboardContentType.NONE
     val buttonText = when (clipboardContentType) {
@@ -322,7 +413,9 @@ private fun BoxScope.PreviewButtons(
         visible = isVisible,
         enter = slideInVertically(initialOffsetY = { it }),
         exit = slideOutVertically(targetOffsetY = { it }),
-        modifier = Modifier.align(Alignment.BottomEnd)
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .navigationBarsPadding(),
     ) {
         DialogButton(text = buttonText, onClick = onClick)
     }
@@ -333,7 +426,7 @@ private fun BoxScope.MenuHandles(
     isMenuLeft: Boolean,
     isHighlighting: Boolean,
     onReload: () -> Unit,
-    onOpenMenu: () -> Unit
+    onOpenMenu: () -> Unit,
 ) {
     Box(
         modifier = Modifier
@@ -341,51 +434,74 @@ private fun BoxScope.MenuHandles(
             .padding(top = 8.dp)
             .align(Alignment.TopCenter)
             .width(80.dp)
-            .height(60.dp)
+            .height(48.dp)
             .pointerInput(Unit) {
-                detectVerticalDragGestures { change, _ ->
-                    onReload()
-                    change.consume()
+                detectVerticalDragGestures { change, dragAmount ->
+                    if (dragAmount > 24f) {
+                        onReload()
+                        change.consume()
+                    }
                 }
-            }
+            },
     )
 
     val animatedColor by animateColorAsState(
-        targetValue = if (isHighlighting) MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
-        else MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f),
+        targetValue = if (isHighlighting) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        },
         animationSpec = tween(durationMillis = 500),
-        label = "menuHighlightColor"
+        label = "menuHighlightColor",
     )
     val alignment = if (isMenuLeft) Alignment.CenterStart else Alignment.CenterEnd
+    val shape = if (isMenuLeft) {
+        RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)
+    } else {
+        RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)
+    }
 
     Box(
         modifier = Modifier
             .align(alignment)
-            .width(30.dp)
-            .fillMaxHeight(0.4f)
+            .width(26.dp)
+            .height(56.dp)
+            .clip(shape)
             .background(animatedColor)
-            .clickable { onOpenMenu() }
-    )
+            .clickable { onOpenMenu() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(
+                id = if (isMenuLeft) R.drawable.outline_arrow_menu_open_24 else R.drawable.outline_arrow_menu_close_24,
+            ),
+            contentDescription = stringResource(R.string.menu_side),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
 }
 
 @Composable
 private fun rememberMenuItems(onEvent: (GeminiUiEvent) -> Unit, isMenuLeft: Boolean): List<MenuItemData> {
-    // stringResource can't be called inside remember, so resolve the labels first.
-    // A locale change recreates the activity, so keying remember on isMenuLeft alone is enough.
+    val backToGemini = stringResource(R.string.ai_back_to_gemini)
+    val openSettings = stringResource(R.string.ai_menu_settings)
     val openDocs = stringResource(R.string.menu_open_docs)
     val caffeine = stringResource(R.string.menu_caffeine)
     val googleFlow = stringResource(R.string.menu_google_flow)
     val saveToFile = stringResource(R.string.menu_save_to_file)
     val downloadVideo = stringResource(R.string.menu_download_video)
     val downloadAudio = stringResource(R.string.menu_download_audio)
-    val sharePage = stringResource(R.string.menu_share_page)
-    val copyLink = stringResource(R.string.menu_copy_link)
+    val sharePage = stringResource(R.string.ai_menu_share_page)
+    val copyLink = stringResource(R.string.ai_menu_copy_link)
     val reloadPage = stringResource(R.string.menu_reload_page)
     val goForward = stringResource(R.string.menu_go_forward)
     val menuSide = stringResource(R.string.menu_side)
 
     return remember(isMenuLeft) {
         listOf(
+            MenuItemData(R.drawable.google_gemini_icon, backToGemini) { onEvent(GeminiUiEvent.BackToGeminiClicked) },
+            MenuItemData(R.drawable.baseline_open_in_browser_24, openSettings) { onEvent(GeminiUiEvent.OpenSettingsClicked) },
             MenuItemData(R.drawable.google_docs, openDocs) { onEvent(GeminiUiEvent.OpenDocsClicked) },
             MenuItemData(R.drawable.coffee_cup, caffeine) { onEvent(GeminiUiEvent.KeepScreenOnToggled) },
             MenuItemData(R.drawable.google_flow_icon, googleFlow) { onEvent(GeminiUiEvent.OpenFlowClicked) },
@@ -398,8 +514,8 @@ private fun rememberMenuItems(onEvent: (GeminiUiEvent) -> Unit, isMenuLeft: Bool
             MenuItemData(R.drawable.baseline_arrow_circle_right_24, goForward) { onEvent(GeminiUiEvent.GoForwardClicked) },
             MenuItemData(
                 painterResId = if (isMenuLeft) R.drawable.outline_arrow_menu_close_24 else R.drawable.outline_arrow_menu_open_24,
-                name = menuSide
-            ) { onEvent(GeminiUiEvent.MenuPositionChanged(!isMenuLeft)) }
+                name = menuSide,
+            ) { onEvent(GeminiUiEvent.MenuPositionChanged(!isMenuLeft)) },
         )
     }
 }
@@ -408,15 +524,15 @@ private fun rememberMenuItems(onEvent: (GeminiUiEvent) -> Unit, isMenuLeft: Bool
 private fun DialogButton(
     text: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Button(
         onClick = onClick,
         modifier = modifier.padding(16.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.secondary
-        )
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+        ),
     ) {
         Text(text)
     }
@@ -430,16 +546,16 @@ private fun BoxScope.ReloadIndicator(isLoading: Boolean) {
             .align(Alignment.TopCenter)
             .statusBarsPadding(),
         enter = fadeIn(),
-        exit = fadeOut()
+        exit = fadeOut(),
     ) {
         Surface(
             modifier = Modifier.padding(top = 16.dp),
             shape = CircleShape,
-            shadowElevation = 8.dp
+            shadowElevation = 8.dp,
         ) {
             CircularProgressIndicator(
                 modifier = Modifier.padding(8.dp),
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }

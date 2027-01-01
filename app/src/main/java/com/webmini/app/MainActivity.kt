@@ -13,7 +13,9 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
@@ -115,7 +117,7 @@ class MainActivity : Activity() {
 
         // Also called again if the renderer ever dies (see recreateMainWebView).
         setupMainWebView()
-        findViewById<View>(R.id.quick_menu_button).setOnClickListener { showQuickMenu() }
+        setupQuickMenuHandle()
 
         CacheCleaner.sweep(this)
         WelcomeDialog.showIfNeeded(this)
@@ -137,6 +139,54 @@ class MainActivity : Activity() {
      * play their own exit animation (an icon that zooms to fill the screen).
      * Below Android 12 only the theme swap from Theme.AppSplash to AppTheme applies.
      */
+    /** Sets up the translucent edge handle: tap opens the menu, vertical drag repositions it. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupQuickMenuHandle() {
+        val handle = findViewById<View>(R.id.quick_menu_button)
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        val savedY = appPrefs.getFloat(PREF_HANDLE_Y, Float.NaN)
+        if (!savedY.isNaN()) {
+            handle.post {
+                val maxY = (rootLayout.height - handle.height).coerceAtLeast(0).toFloat()
+                handle.y = savedY.coerceIn(0f, maxY)
+            }
+        }
+        var downRawY = 0f
+        var startY = 0f
+        var dragging = false
+        handle.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawY = event.rawY
+                    startY = v.y
+                    dragging = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dy = event.rawY - downRawY
+                    if (!dragging && kotlin.math.abs(dy) > touchSlop) {
+                        dragging = true
+                    }
+                    if (dragging) {
+                        val maxY = (rootLayout.height - v.height).coerceAtLeast(0).toFloat()
+                        v.y = (startY + dy).coerceIn(0f, maxY)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        appPrefs.edit().putFloat(PREF_HANDLE_Y, v.y).apply()
+                    } else {
+                        showQuickMenu()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
+    }
+
     /** Side-handle menu with the most useful Gemini and AI Studio actions. */
     private fun showQuickMenu() {
         val clipboard = clipboardText()
@@ -215,10 +265,10 @@ class MainActivity : Activity() {
             Toast.makeText(this, R.string.preview_not_mermaid, Toast.LENGTH_SHORT).show()
             return
         }
-        startActivity(
-            Intent(this, PreviewActivity::class.java)
-                .putExtra(PreviewActivity.EXTRA_TITLE, getString(R.string.preview_title_mermaid))
-                .putExtra(PreviewActivity.EXTRA_HTML, MermaidPreview.htmlForMermaid(text.orEmpty()))
+        PreviewActivity.launch(
+            this,
+            getString(R.string.preview_title_mermaid),
+            MermaidPreview.htmlForMermaid(text.orEmpty()),
         )
     }
 
@@ -228,10 +278,10 @@ class MainActivity : Activity() {
             Toast.makeText(this, R.string.preview_not_html, Toast.LENGTH_SHORT).show()
             return
         }
-        startActivity(
-            Intent(this, PreviewActivity::class.java)
-                .putExtra(PreviewActivity.EXTRA_TITLE, getString(R.string.preview_title_html))
-                .putExtra(PreviewActivity.EXTRA_HTML, text)
+        PreviewActivity.launch(
+            this,
+            getString(R.string.preview_title_html),
+            text.orEmpty(),
         )
     }
 
@@ -673,5 +723,6 @@ class MainActivity : Activity() {
         const val TAG = SiteConfig.LOG_TAG
         const val SPLASH_FADE_MS = 300L
         const val REQUEST_SAVE_TEXT = 1005
+        const val PREF_HANDLE_Y = "quick_menu_handle_y"
     }
 }

@@ -231,13 +231,14 @@ internal class WebClients(private val activity: MainActivity) {
                     activity.webView.loadSiteUrl(SiteConfig.HOME_URL)
                 }
                 .setNeutralButton(R.string.proxy_settings) { _, _ ->
-                    // Dialog stays behind so the user can still tap Retry after returning.
+                    offlineDialog = null
                     activity.startActivity(Intent(activity, SettingsActivity::class.java))
                 }
                 .setNegativeButton(R.string.close_app) { _, _ ->
                     offlineDialog = null
                     activity.finishAffinity()
                 }
+                .setOnDismissListener { offlineDialog = null }
                 .show()
         }
     }

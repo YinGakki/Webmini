@@ -2,6 +2,8 @@ package com.rx.geminipro.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
+import com.rx.geminipro.R
 import com.rx.geminipro.components.HtmlViewer
 import com.rx.geminipro.components.generateHtmlWithMermaid
 
@@ -11,9 +13,9 @@ fun DiagramScreen(isDiagramVisible: Boolean, clipboardText: String, onBack: () -
 
     GenericPreviewScreen(
         isVisible = isDiagramVisible,
-        title = "Close Diagram",
+        title = stringResource(R.string.ai_close_diagram),
         onBack = onBack,
-        onClose = onClose
+        onClose = onClose,
     ) {
         HtmlViewer(htmlContent = htmlContent)
     }

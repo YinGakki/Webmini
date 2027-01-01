@@ -33,9 +33,12 @@ fun HtmlViewer(htmlContent: String) {
             settings.loadWithOverviewMode = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
-            loadDataWithBaseURL(null, htmlContent, "text/html", "UTF-8", null)
+            loadDataWithBaseURL("https://localhost/", htmlContent, "text/html", "UTF-8", null)
         }
     }, update = { webView ->
-        webView.loadDataWithBaseURL(null, htmlContent, "text/html", "UTF-8", null)
+        webView.loadDataWithBaseURL("https://localhost/", htmlContent, "text/html", "UTF-8", null)
+    }, onRelease = { webView ->
+        webView.stopLoading()
+        webView.destroy()
     })
 }

@@ -2,11 +2,11 @@ package com.rx.geminipro.components
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.DownloadManager
-import android.content.Context
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -27,14 +27,15 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import androidx.activity.OnBackPressedCallback
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.rx.geminipro.AiDownloadProxy
 import com.rx.geminipro.BuildConfig
+import com.rx.geminipro.R
 import com.rx.geminipro.utils.network.BlobDownloaderInterface
 import java.io.File
 import java.io.FileOutputStream
@@ -44,35 +45,38 @@ import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URL
-
+import java.util.Locale
 
 private const val TAG = "WebViewManager"
-
 
 class WebViewManager(
     private val context: Context,
     private val activity: WeakReference<ComponentActivity>,
 ) {
     var onShowFileChooser: (ValueCallback<Array<Uri>>, Intent) -> Unit = { _, _ -> }
-
     var onShowToast: (message: String) -> Unit = {}
-
     var onStartActivity: (intent: Intent) -> Unit = {}
-
     var onPageFinished: (view: WebView, url: String) -> Unit = { _, _ -> }
-
     var onPermissionRequest: (request: PermissionRequest) -> Unit = { it.deny() }
     var onCameraTmpFileCreated: (Uri) -> Unit = {}
     var onProgressChanged: (Int) -> Unit = {}
-
-    // --- Private State ---
 
     private var lastUrl: String? = null
     private var lastFailedUrl: String? = null
     private val errorUrl = "file:///android_asset/webview_error.html"
     private val spoofHeaders = mapOf("X-Requested-With" to "")
 
-    // --- Core WebView Clients and Listeners ---
+    fun retryTargetUrl(fallback: String): String = lastFailedUrl ?: fallback
+
+    private fun isAllowedInAppHost(host: String?): Boolean {
+        val h = host?.lowercase(Locale.ROOT) ?: return false
+        return h == "google.com" || h.endsWith(".google.com") ||
+            h == "gstatic.com" || h.endsWith(".gstatic.com") ||
+            h == "googleusercontent.com" || h.endsWith(".googleusercontent.com") ||
+            h == "labs.google" || h.endsWith(".labs.google") ||
+            h == "accounts.youtube.com" ||
+            h.startsWith("accounts.google.")
+    }
 
     val webViewClient: WebViewClient = object : WebViewClient() {
         @SuppressLint("QueryPermissionsNeeded")
@@ -80,27 +84,35 @@ class WebViewManager(
             val url = request.url.toString()
             return when {
                 url.startsWith("http://") || url.startsWith("https://") -> {
-                    view.loadUrl(url, spoofHeaders)
-                    true
+                    val host = request.url.host
+                    if (request.isForMainFrame && !isAllowedInAppHost(host)) {
+                        handleExternalAppUrl(url)
+                    } else {
+                        false
+                    }
                 }
                 url.startsWith("intent://") -> handleIntentUrl(url, view)
-                url.startsWith("tel:") || url.startsWith("mailto:") || url.startsWith("sms:") || url.startsWith("market:") -> handleExternalAppUrl(url)
+                url.startsWith("tel:") || url.startsWith("mailto:") || url.startsWith("sms:") || url.startsWith("market:") ->
+                    handleExternalAppUrl(url)
+                url.startsWith("file:") || url.startsWith("content:") -> true
                 else -> false
             }
         }
 
         override fun onPageFinished(view: WebView, url: String) {
             super.onPageFinished(view, url)
+            if (url != errorUrl) {
+                lastFailedUrl = null
+            }
+            CookieManager.getInstance().flush()
 
             val preventRevokeScript = """
             window.URL.revokeObjectURL = function(url) {
                 console.log("GeminiPro: Blocked revocation of " + url);
-                // Do nothing! Keep the blob alive.
             };
         """.trimIndent()
 
             view.evaluateJavascript(preventRevokeScript, null)
-
             onPageFinished.invoke(view, url)
         }
 
@@ -108,6 +120,7 @@ class WebViewManager(
             super.onReceivedError(view, request, error)
             if (request?.isForMainFrame == true) {
                 val failingUrl = request.url.toString()
+                if (failingUrl == errorUrl) return
                 Log.e(TAG, "WebView Error: ${error?.errorCode} - ${error?.description} for $failingUrl")
                 lastFailedUrl = failingUrl
                 view?.loadUrl(errorUrl)
@@ -123,10 +136,11 @@ class WebViewManager(
         private var onBackPressedCallback: OnBackPressedCallback? = null
 
         override fun onConsoleMessage(consoleMessage: android.webkit.ConsoleMessage?): Boolean {
-            // Page console output can contain user content, so it only goes to logcat in debug builds.
-            // Returning true also stops WebView from logging it on its own in release builds.
             if (BuildConfig.DEBUG && consoleMessage != null) {
-                Log.d("WebViewConsole", "[${consoleMessage.messageLevel()}] ${consoleMessage.message()} -- From line ${consoleMessage.lineNumber()} of ${consoleMessage.sourceId()}")
+                Log.d(
+                    "WebViewConsole",
+                    "[${consoleMessage.messageLevel()}] ${consoleMessage.message()} -- From line ${consoleMessage.lineNumber()} of ${consoleMessage.sourceId()}",
+                )
             }
             return true
         }
@@ -141,28 +155,22 @@ class WebViewManager(
 
             try {
                 val photoFile = File.createTempFile("gemini_cam_", ".jpg", context.cacheDir)
-
                 photoUri = FileProvider.getUriForFile(
                     context,
                     "${context.packageName}.fileprovider",
-                    photoFile
+                    photoFile,
                 )
-
                 photoUri?.let { onCameraTmpFileCreated(it) }
-
                 captureIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
                 captureIntent.putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
-
             } catch (e: Exception) {
                 Log.e(TAG, "Unable to create camera temp file", e)
             }
 
             val galleryIntent = fileChooserParams.createIntent()
-
             val chooserIntent = Intent(Intent.ACTION_CHOOSER)
             chooserIntent.putExtra(Intent.EXTRA_INTENT, galleryIntent)
-            chooserIntent.putExtra(Intent.EXTRA_TITLE, "Upload Image")
-
+            chooserIntent.putExtra(Intent.EXTRA_TITLE, context.getString(R.string.ai_upload_file))
             captureIntent?.let {
                 chooserIntent.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(it))
             }
@@ -236,9 +244,7 @@ class WebViewManager(
         override fun onProgressChanged(view: WebView?, newProgress: Int) {
             super.onProgressChanged(view, newProgress)
             val currentUrl = view?.url
-
             onProgressChanged(newProgress)
-
             if ((newProgress == 100) && (currentUrl != null) && (currentUrl != lastUrl)) {
                 lastUrl = currentUrl
                 onPageFinished.invoke(view, currentUrl)
@@ -255,29 +261,20 @@ class WebViewManager(
                     val quotedMime = org.json.JSONObject.quote(mimeType ?: "")
                     val jsScript = """
                         (async function() {
-                            function log(msg) {
-                                console.log("GeminiPro: " + msg);
-                            }
-
+                            function log(msg) { console.log("GeminiPro: " + msg); }
                             const targetUrl = $quotedUrl;
                             const fallbackMime = $quotedMime;
-                            log("Starting extraction for " + targetUrl);
                             try {
                                 const response = await fetch(targetUrl);
                                 const blob = await response.blob();
-                                log("Blob fetched, size: " + blob.size + ", type: " + blob.type);
-                                
                                 const reader = new FileReader();
                                 reader.onloadend = function() {
                                     if (reader.result && window.AndroidBlob) {
-                                        log("Data converted to Base64, length: " + reader.result.length);
                                         AndroidBlob.processBlobData(reader.result, blob.type || fallbackMime);
                                     }
                                 };
                                 reader.readAsDataURL(blob);
                             } catch (err) {
-                                log("Fetch error: " + err.message);
-                                log("Trying XHR fallback...");
                                 try {
                                     var xhr = new XMLHttpRequest();
                                     xhr.open('GET', targetUrl, true);
@@ -292,11 +289,8 @@ class WebViewManager(
                                                 }
                                             };
                                             reader.readAsDataURL(blob);
-                                        } else {
-                                            log("XHR failed with status: " + this.status);
                                         }
                                     };
-                                    xhr.onerror = function() { log("XHR error"); };
                                     xhr.send();
                                 } catch (e2) {
                                     log("Fallback failed: " + e2.message);
@@ -314,35 +308,30 @@ class WebViewManager(
                     BlobDownloaderInterface(context).processBlobData(cleanUrl, extractedMime)
                 }
 
-                else -> handleStandardDownload(url, userAgent, contentDisposition, mimeType)
+                else -> handleStandardDownload(url, userAgent, contentDisposition, mimeType, webView.url)
             }
         }
     }
 
-    // --- Private Helper Functions ---
-
     private fun handleIntentUrl(url: String, webView: WebView): Boolean {
         try {
             val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
-
-            // Sanitize intent to prevent launching internal unexported components or selectors
             intent.addCategory(Intent.CATEGORY_BROWSABLE)
             intent.component = null
             intent.selector = null
 
             val fallbackUrl = intent.getStringExtra("browser_fallback_url")
-
             if (intent.resolveActivity(context.packageManager) != null) {
                 onStartActivity(intent)
             } else if (fallbackUrl != null && (fallbackUrl.startsWith("http://") || fallbackUrl.startsWith("https://"))) {
                 webView.loadUrl(fallbackUrl, spoofHeaders)
             } else {
-                onShowToast("Cannot handle this type of link.")
+                onShowToast(context.getString(R.string.ai_cannot_handle_link))
             }
             return true
         } catch (e: Exception) {
             Log.e(TAG, "Error parsing intent URL: $url", e)
-            onShowToast("Error handling link.")
+            onShowToast(context.getString(R.string.ai_error_handling_link))
             return false
         }
     }
@@ -354,14 +343,22 @@ class WebViewManager(
             true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start activity for URL: $url", e)
-            onShowToast("Cannot open link.")
+            onShowToast(context.getString(R.string.ai_cannot_open_link))
             true
         }
     }
 
-    private fun handleStandardDownload(url: String, userAgent: String, contentDisposition: String, mimeType: String) {
+    private fun handleStandardDownload(
+        url: String,
+        userAgent: String,
+        contentDisposition: String,
+        mimeType: String,
+        pageUrl: String?,
+    ) {
         val proxyPort = AiDownloadProxy.port
         val cookies = CookieManager.getInstance().getCookie(url)
+        val referer = pageUrl?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            ?: "https://aistudio.google.com/"
         Thread({
             var connection: HttpURLConnection? = null
             try {
@@ -377,19 +374,30 @@ class WebViewManager(
                     readTimeout = 60_000
                     setRequestProperty("User-Agent", userAgent)
                     if (!cookies.isNullOrEmpty()) setRequestProperty("Cookie", cookies)
+                    setRequestProperty("Referer", referer)
                     setRequestProperty("Accept", "*/*")
                     setRequestProperty("Accept-Encoding", "identity")
                 }
                 val code = connection.responseCode
                 if (code !in 200..399) {
-                    postToast("Download failed: HTTP $code")
+                    postToast(context.getString(R.string.ai_download_failed_http, code))
                     return@Thread
                 }
-                val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                val finalDisposition = connection.getHeaderField("Content-Disposition") ?: contentDisposition
+                val fileName = URLUtil.guessFileName(url, finalDisposition, mimeType)
                 val resolvedMime = connection.contentType
                     ?.substringBefore(';')?.trim()
                     ?.takeIf { it.isNotEmpty() }
                     ?: mimeType.ifEmpty { "application/octet-stream" }
+
+                if (resolvedMime.startsWith("text/html", ignoreCase = true) &&
+                    !fileName.endsWith(".html", ignoreCase = true) &&
+                    !fileName.endsWith(".htm", ignoreCase = true)
+                ) {
+                    postToast(context.getString(R.string.ai_download_failed_webpage))
+                    return@Thread
+                }
+
                 connection.inputStream.use { input ->
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         val resolver = context.contentResolver
@@ -414,13 +422,20 @@ class WebViewManager(
                     } else {
                         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                         if (!dir.exists() && !dir.mkdirs()) throw IOException("Could not create Downloads directory")
-                        FileOutputStream(File(dir, fileName)).use { output -> input.copyTo(output) }
+                        val file = File(dir, fileName)
+                        FileOutputStream(file).use { output -> input.copyTo(output) }
+                        MediaScannerConnection.scanFile(
+                            context,
+                            arrayOf(file.absolutePath),
+                            arrayOf(resolvedMime),
+                            null,
+                        )
                     }
                 }
-                postToast("Saved to Downloads: $fileName")
+                postToast(context.getString(R.string.ai_saved_to_downloads, fileName))
             } catch (e: Exception) {
                 Log.e(TAG, "Download failed for URL: $url", e)
-                postToast("Download failed: ${e.message}")
+                postToast(context.getString(R.string.ai_download_failed, e.message ?: ""))
             } finally {
                 connection?.disconnect()
             }

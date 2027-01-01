@@ -1,17 +1,10 @@
 <resources>
-    <string name="app_name">Gemini Pro</string>
-    <string name="new_update_available">New Update Available</string>
-    <string name="update_dialog_message">Version %1$s is available.\nWould you like to download it?</string>
-    <string name="whats_new">What\'s New:</string>
-    <string name="skip_this_version">Skip this version</string>
-    <string name="remind_me_later">Remind me later</string>
-    <string name="download">Download</string>
     <string name="show_diagram">Show Diagram</string>
     <string name="preview_html">Preview HTML</string>
     <string name="tap_and_hold_video">Tap and hold the video to download it</string>
     <string name="tap_and_hold_audio">Tap and hold the audio to download it</string>
     <string name="no_media_found">No media found at this location</string>
-    <string name="link_copied">Link copied!</string>
+    <string name="ai_link_copied">Link copied!</string>
     <string name="no_url_to_copy">No URL to copy.</string>
 
     <!-- WebView long-press menu -->
@@ -20,15 +13,38 @@
     <string name="save_image">Save Image</string>
 
     <!-- Additional menu -->
+    <string name="ai_back_to_gemini">Gemini</string>
+    <string name="ai_menu_settings">Settings</string>
     <string name="menu_open_docs">Open Docs</string>
     <string name="menu_caffeine">Caffeine</string>
     <string name="menu_google_flow" translatable="false">Google Flow</string>
     <string name="menu_save_to_file">Save To File</string>
     <string name="menu_download_video">Download Video</string>
     <string name="menu_download_audio">Download Audio</string>
-    <string name="menu_share_page">Share Page</string>
-    <string name="menu_copy_link">Copy Link</string>
+    <string name="ai_menu_share_page">Share Page</string>
+    <string name="ai_menu_copy_link">Copy Link</string>
     <string name="menu_reload_page">Reload Page</string>
     <string name="menu_go_forward">Go Forward</string>
     <string name="menu_side">Menu Side</string>
+
+    <!-- Messages & notifications -->
+    <string name="ai_caffeine_on">Caffeine mode on</string>
+    <string name="ai_caffeine_off">Caffeine mode off</string>
+    <string name="ai_share_url">Share URL</string>
+    <string name="ai_upload_file">Upload file</string>
+    <string name="ai_cannot_open_file_picker">Cannot open file picker</string>
+    <string name="ai_cannot_handle_link">Cannot handle this type of link</string>
+    <string name="ai_error_handling_link">Error handling link</string>
+    <string name="ai_cannot_open_link">Cannot open link</string>
+    <string name="ai_saved_to_downloads">Saved to Downloads: %1$s</string>
+    <string name="ai_download_failed">Download failed: %1$s</string>
+    <string name="ai_download_failed_http">Download failed: HTTP %1$d</string>
+    <string name="ai_download_failed_webpage">Download failed: server returned a web page</string>
+    <string name="ai_notification_downloads_channel">Downloads</string>
+    <string name="ai_notification_saved">Saved</string>
+    <string name="ai_clipboard_empty">Clipboard is empty</string>
+    <string name="ai_text_saved">Saved</string>
+    <string name="ai_save_failed">Save failed: %1$s</string>
+    <string name="ai_close_diagram">Close Diagram</string>
+    <string name="ai_close_preview">Close Preview</string>
 </resources>

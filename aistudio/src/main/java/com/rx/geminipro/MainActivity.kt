@@ -2,7 +2,10 @@ package com.rx.geminipro
 
 import android.content.Context
 import android.os.Bundle
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
@@ -12,11 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.view.WindowCompat
-import com.rx.geminipro.viewmodels.GeminiViewModel
-import com.rx.geminipro.ui.theme.GeminiProTheme
 import com.rx.geminipro.screens.GeminiProScreen
+import com.rx.geminipro.ui.theme.GeminiProTheme
+import com.rx.geminipro.viewmodels.GeminiViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -25,32 +26,54 @@ class MainActivity : ComponentActivity() {
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AiLanguage.wrap(base))
     }
+
     private val geminiViewModel: GeminiViewModel by viewModels()
+    private var activeWebView: WebView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        installSplashScreen().apply {
-            setKeepOnScreenCondition {
-                !geminiViewModel.uiState.value.isApplicationReady
-            }
-            setOnExitAnimationListener { screen ->
-                screen.remove()
-            }
-        }
-
         enableEdgeToEdge()
-        WindowCompat.setDecorFitsSystemWindows(window, false)
 
         setContent {
-            GeminiProTheme(darkTheme = true) {
-                GeminiProApp(geminiViewModel)
+            GeminiProTheme {
+                GeminiProApp(
+                    viewModel = geminiViewModel,
+                    onWebViewAttached = { activeWebView = it },
+                )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        activeWebView?.onResume()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        activeWebView?.onPause()
+        runCatching { CookieManager.getInstance().flush() }
+    }
+
+    override fun onDestroy() {
+        activeWebView?.let { wv ->
+            runCatching {
+                (wv.parent as? ViewGroup)?.removeView(wv)
+                wv.stopLoading()
+                wv.removeAllViews()
+                wv.destroy()
+            }
+        }
+        activeWebView = null
+        super.onDestroy()
     }
 }
 
 @Composable
-private fun GeminiProApp(viewModel: GeminiViewModel) {
+private fun GeminiProApp(
+    viewModel: GeminiViewModel,
+    onWebViewAttached: (WebView) -> Unit,
+) {
     val uiState by viewModel.uiState.collectAsState()
 
     val window = (LocalActivity.current)?.window
@@ -64,5 +87,5 @@ private fun GeminiProApp(viewModel: GeminiViewModel) {
         }
     }
 
-    GeminiProScreen()
+    GeminiProScreen(onWebViewAttached = onWebViewAttached)
 }

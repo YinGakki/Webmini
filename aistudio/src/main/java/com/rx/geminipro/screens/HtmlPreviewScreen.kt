@@ -2,6 +2,8 @@ package com.rx.geminipro.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
+import com.rx.geminipro.R
 import com.rx.geminipro.components.HtmlViewer
 
 @Composable
@@ -10,9 +12,9 @@ fun HtmlPreviewScreen(isHtmlPreviewVisible: Boolean, clipboardText: String, onBa
 
     GenericPreviewScreen(
         isVisible = isHtmlPreviewVisible,
-        title = "Close Preview",
+        title = stringResource(R.string.ai_close_preview),
         onBack = onBack,
-        onClose = onClose
+        onClose = onClose,
     ) {
         HtmlViewer(htmlContent = htmlContent)
     }

@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -27,6 +29,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.rx.geminipro.R
 import com.rx.geminipro.utils.network.WebAppInterface
 import java.lang.ref.WeakReference
+import java.util.Locale
 
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
@@ -40,6 +43,7 @@ fun GeminiWebViewer(
     onProgressChanged: (Int) -> Unit,
     onPageFinished: (WebView, String) -> Unit,
     onCameraTmpFileCreated: (Uri) -> Unit,
+    onWebPermissionRequest: (PermissionRequest) -> Unit,
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current as? ComponentActivity
@@ -51,6 +55,7 @@ fun GeminiWebViewer(
     val currentCameraCallback by rememberUpdatedState(onCameraTmpFileCreated)
     val currentProgressCallback by rememberUpdatedState(onProgressChanged)
     val currentPageFinishedCallback by rememberUpdatedState(onPageFinished)
+    val currentWebPermissionCallback by rememberUpdatedState(onWebPermissionRequest)
 
     val lastTouchX = remember { mutableFloatStateOf(0f) }
     val lastTouchY = remember { mutableFloatStateOf(0f) }
@@ -60,6 +65,7 @@ fun GeminiWebViewer(
     val downloadVideoHereText by rememberUpdatedState(stringResource(R.string.download_video_here))
     val downloadAudioHereText by rememberUpdatedState(stringResource(R.string.download_audio_here))
     val saveImageText by rememberUpdatedState(stringResource(R.string.save_image))
+    val cannotOpenPickerText by rememberUpdatedState(stringResource(R.string.ai_cannot_open_file_picker))
 
     val webViewManager = remember(context, activity) {
         WebViewManager(context, WeakReference(activity)).apply {
@@ -72,14 +78,25 @@ fun GeminiWebViewer(
                     filePickerLauncher?.launch(intent)
                 } catch (e: Exception) {
                     Log.e("GeminiWebViewer", "Cannot open file picker", e)
-                    this.onShowToast("Cannot open file picker")
+                    this.onShowToast(cannotOpenPickerText)
                     filePathCallbackState.value?.onReceiveValue(null)
                     filePathCallbackState.value = null
                 }
             }
             this.onProgressChanged = { currentProgressCallback(it) }
             this.onPageFinished = { view, url -> currentPageFinishedCallback(view, url) }
-            this.onPermissionRequest = { request -> request.grant(request.resources) }
+            this.onPermissionRequest = { request ->
+                val host = request.origin?.host?.lowercase(Locale.ROOT)
+                val trusted = host != null && (
+                    host == "aistudio.google.com" || host.endsWith(".aistudio.google.com") ||
+                        host == "labs.google" || host.endsWith(".labs.google")
+                    )
+                if (trusted) {
+                    currentWebPermissionCallback(request)
+                } else {
+                    request.deny()
+                }
+            }
             this.onCameraTmpFileCreated = { uri ->
                 currentCameraCallback(uri)
             }
@@ -90,8 +107,6 @@ fun GeminiWebViewer(
         modifier = modifier,
         factory = { ctx ->
             android.widget.FrameLayout(ctx).apply {
-                fitsSystemWindows = true
-
                 val webView = WebView(ctx).apply {
                     layoutParams = android.widget.FrameLayout.LayoutParams(
                         MATCH_PARENT,
@@ -113,7 +128,7 @@ fun GeminiWebViewer(
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
-                        mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         mediaPlaybackRequiresUserGesture = false
                         cacheMode = WebSettings.LOAD_DEFAULT
                         allowFileAccess = false
@@ -122,19 +137,24 @@ fun GeminiWebViewer(
                         setSupportMultipleWindows(false)
 
                         val defaultUserAgent = userAgentString ?: ""
-
                         val chromeVersionToken = try {
-                            val pattern = "Chrome/[.0-9]+".toRegex()
-                            pattern.find(defaultUserAgent)?.value ?: "Chrome/144.0.0.0"
+                            "Chrome/[.0-9]+".toRegex().find(defaultUserAgent)?.value ?: "Chrome/144.0.0.0"
                         } catch (_: Exception) {
                             "Chrome/144.0.0.0"
                         }
-                        userAgentString = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) $chromeVersionToken Mobile Safari/537.36"
+                        userAgentString = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) $chromeVersionToken Mobile Safari/537.36"
                     }
 
+                    // Google sign-in and Drive authorization rely on third-party cookies.
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
                     addJavascriptInterface(
-                        WebAppInterface(WeakReference(this as WebView?)) { initialUrl },
-                        "Android"
+                        WebAppInterface(
+                            webViewRef = WeakReference(this as WebView?),
+                            getRetryUrl = { webViewManager.retryTargetUrl(initialUrl) },
+                            extraHeaders = spoofHeaders,
+                        ),
+                        "Android",
                     )
 
                     setOnTouchListener { _, event ->
@@ -156,7 +176,6 @@ fun GeminiWebViewer(
                             val defaultMime = if (currentAudioMode) "audio/mpeg" else "video/mp4"
 
                             menu.add(menuTitle).setOnMenuItemClickListener {
-
                                 val density = resources.displayMetrics.density
                                 val cssX = lastTouchX.floatValue / density
                                 val cssY = lastTouchY.floatValue / density
@@ -174,7 +193,6 @@ fun GeminiWebViewer(
                                  var el = document.elementFromPoint($cssX, $cssY);
                                  if (!el) return null;
 
-                                 // 1. Walk up the parent tree looking for the target tag
                                  var curr = el;
                                  while (curr) {
                                      if (curr.tagName === '$targetTag') {
@@ -188,7 +206,6 @@ fun GeminiWebViewer(
                                      curr = curr.parentElement;
                                  }
 
-                                 // 2. If clicked on a player container/wrapper, search descendants
                                  curr = el;
                                  var depth = 0;
                                  while (curr && depth < 3) {
@@ -214,32 +231,25 @@ fun GeminiWebViewer(
 
                                 evaluateJavascript(js) { resultJs ->
                                     val url = resultJs?.trim()?.removeSurrounding("\"")
-
                                     if (!url.isNullOrEmpty() && url != "null") {
                                         webViewManager.getDownloadListener(this).onDownloadStart(
                                             url,
                                             settings.userAgentString,
                                             "attachment.$defaultExt",
                                             defaultMime,
-                                            0L
+                                            0L,
                                         )
                                     } else {
-                                        Toast.makeText(
-                                            context,
-                                            currentNoMediaFoundText,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
+                                        Toast.makeText(context, currentNoMediaFoundText, Toast.LENGTH_SHORT).show()
                                     }
                                 }
                                 true
                             }
-                        }
-                        else{
+                        } else {
                             if ((result.type == WebView.HitTestResult.IMAGE_TYPE) ||
-                                (result.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE)) {
-
+                                (result.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE)
+                            ) {
                                 val imageUrl = result.extra
-
                                 if (imageUrl != null) {
                                     menu.add(saveImageText).setOnMenuItemClickListener {
                                         webViewManager.getDownloadListener(this).onDownloadStart(
@@ -247,7 +257,7 @@ fun GeminiWebViewer(
                                             settings.userAgentString,
                                             "attachment",
                                             "image/png",
-                                            0L
+                                            0L,
                                         )
                                         true
                                     }
@@ -262,6 +272,6 @@ fun GeminiWebViewer(
                 addView(webView)
                 onWebViewCreated(webView)
             }
-        }
+        },
     )
 }

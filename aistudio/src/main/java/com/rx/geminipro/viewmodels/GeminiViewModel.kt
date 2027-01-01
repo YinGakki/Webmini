@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.rx.geminipro.R
 import com.rx.geminipro.components.getMermaidDiagramPrefixes
 import com.rx.geminipro.data.UserPreferencesRepository
 import com.rx.geminipro.utils.services.GoogleServices
@@ -19,9 +20,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import com.rx.geminipro.utils.system.UpdateChecker
-import com.rx.geminipro.R
-import kotlinx.coroutines.flow.firstOrNull
 
 @HiltViewModel
 class GeminiViewModel @Inject constructor(
@@ -30,7 +28,7 @@ class GeminiViewModel @Inject constructor(
     private val clipboardHelper: ClipboardHelper,
     application: Application,
 ) : AndroidViewModel(application) {
-    private val  _uiState = MutableStateFlow(GeminiUiState())
+    private val _uiState = MutableStateFlow(GeminiUiState())
     val uiState: StateFlow<GeminiUiState> = _uiState.asStateFlow()
 
     private val _sideEffectChannel = Channel<GeminiSideEffect>()
@@ -39,17 +37,18 @@ class GeminiViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             userPreferencesRepository.isMenuLeftFlow.collect { isLeft ->
-                _uiState.update {
-                    it.copy(isMenuLeft = isLeft)
-                }
+                _uiState.update { it.copy(isMenuLeft = isLeft) }
             }
         }
-        checkForUpdates()
     }
 
-    fun onEvent(event: GeminiUiEvent){
-        when(event){
+    fun onEvent(event: GeminiUiEvent) {
+        when (event) {
             is GeminiUiEvent.ApplicationReady -> handleApplicationReady()
+            is GeminiUiEvent.BackToGeminiClicked -> {
+                viewModelScope.launch { _sideEffectChannel.send(GeminiSideEffect.CloseActivity) }
+            }
+            is GeminiUiEvent.OpenSettingsClicked -> openSettings()
             is GeminiUiEvent.OpenDocsClicked -> openDocs()
             is GeminiUiEvent.KeepScreenOnToggled -> keepScreenOn()
             is GeminiUiEvent.OpenFlowClicked -> {
@@ -70,9 +69,7 @@ class GeminiViewModel @Inject constructor(
             }
             is GeminiUiEvent.WebViewNavigated -> onWebViewNavigated(event.canGoBack, event.url)
             is GeminiUiEvent.LoadingProgressChanged -> {
-                _uiState.update {
-                    it.copy(loadingProgress = event.progress)
-                }
+                _uiState.update { it.copy(loadingProgress = event.progress) }
             }
             is GeminiUiEvent.ToggleVideoSelectionMode -> {
                 _uiState.update { it.toggleVideoSelectionMode() }
@@ -80,36 +77,15 @@ class GeminiViewModel @Inject constructor(
             is GeminiUiEvent.ToggleAudioSelectionMode -> {
                 _uiState.update { it.toggleAudioSelectionMode() }
             }
-            is GeminiUiEvent.DismissUpdateDialog -> {
-                _uiState.update { it.copy(updateInfo = null) }
-            }
-            is GeminiUiEvent.UpdateClicked -> {
-                val url = UpdateChecker.getReleaseUrl()
-                viewModelScope.launch {
-                    _sideEffectChannel.send(
-                        GeminiSideEffect.LaunchIntent(
-                            Intent(Intent.ACTION_VIEW, url.toUri()),
-                        )
-                    )
-                }
-                _uiState.update { it.copy(updateInfo = null) }
-            }
-            is GeminiUiEvent.SkipUpdateClicked -> {
-                val info = _uiState.value.updateInfo
-                if (info != null) {
-                    viewModelScope.launch {
-                        userPreferencesRepository.setSkippedVersion(info.version)
-                    }
-                }
-                _uiState.update { it.copy(updateInfo = null) }
-            }
         }
     }
 
     fun onClipboardTextChanged(text: String) {
+        val trimmed = text.trimStart()
         val type = when {
-            getMermaidDiagramPrefixes().any { text.startsWith(it) } -> ClipboardContentType.DIAGRAM
-            text.lowercase().startsWith("<!doctype html") -> ClipboardContentType.HTML
+            getMermaidDiagramPrefixes().any { trimmed.startsWith(it) } -> ClipboardContentType.DIAGRAM
+            trimmed.startsWith("<!doctype html", ignoreCase = true) ||
+                trimmed.startsWith("<html", ignoreCase = true) -> ClipboardContentType.HTML
             else -> ClipboardContentType.NONE
         }
         _uiState.update { it.copy(clipboardContentType = type) }
@@ -124,24 +100,11 @@ class GeminiViewModel @Inject constructor(
         }
     }
 
-    private fun checkForUpdates() {
+    private fun openSettings() {
+        val app = getApplication<Application>()
+        val intent = Intent(Intent.ACTION_APPLICATION_PREFERENCES).setPackage(app.packageName)
         viewModelScope.launch {
-            val lastCheckTime = userPreferencesRepository.lastUpdateCheckTimeFlow.firstOrNull() ?: 0L
-            val currentTime = System.currentTimeMillis()
-            val twentyFourHoursInMillis = 24 * 60 * 60 * 1000L
-
-            if (currentTime - lastCheckTime < twentyFourHoursInMillis) {
-                return@launch
-            }
-
-            val updateInfo = UpdateChecker.checkForNewVersion()
-            val skippedVersion = userPreferencesRepository.skippedVersionFlow.firstOrNull()
-
-            userPreferencesRepository.saveLastUpdateCheckTime(currentTime)
-
-            if ((updateInfo != null) && (updateInfo.version != skippedVersion)) {
-                _uiState.update { it.copy(updateInfo = updateInfo) }
-            }
+            _sideEffectChannel.send(GeminiSideEffect.LaunchIntent(intent))
         }
     }
 
@@ -150,8 +113,7 @@ class GeminiViewModel @Inject constructor(
     }
 
     private fun handleReload() {
-        if(_uiState.value.isReloading) return
-
+        if (_uiState.value.isReloading) return
         _uiState.update { it.copy(isReloading = true) }
         viewModelScope.launch {
             _sideEffectChannel.send(GeminiSideEffect.WebViewReload)
@@ -164,10 +126,8 @@ class GeminiViewModel @Inject constructor(
         }
     }
 
-
     private fun handleApplicationReady() {
         if (_uiState.value.isApplicationReady) return
-
         _uiState.update { it.copy(isApplicationReady = true) }
     }
 
@@ -177,25 +137,22 @@ class GeminiViewModel @Inject constructor(
         }
     }
 
-    private fun openDocs()
-    {
+    private fun openDocs() {
         googleServices.openGoogleDocs(getApplication())
     }
 
-    private fun keepScreenOn()
-    {
+    private fun keepScreenOn() {
         _uiState.update { it.copy(isKeepScreenOn = !it.isKeepScreenOn) }
-
+        val app = getApplication<Application>()
+        val msg = app.getString(
+            if (uiState.value.isKeepScreenOn) R.string.ai_caffeine_on else R.string.ai_caffeine_off,
+        )
         viewModelScope.launch {
-            if(uiState.value.isKeepScreenOn)
-                _sideEffectChannel.send(GeminiSideEffect.ShowToast("Caffeine mode was turned on"))
-            else
-                _sideEffectChannel.send(GeminiSideEffect.ShowToast("Caffeine mode was turned off"))
+            _sideEffectChannel.send(GeminiSideEffect.ShowToast(msg))
         }
     }
 
-    private fun saveToFile()
-    {
+    private fun saveToFile() {
         viewModelScope.launch {
             _sideEffectChannel.send(GeminiSideEffect.LaunchSaveToFile)
         }
@@ -212,11 +169,12 @@ class GeminiViewModel @Inject constructor(
 
     private fun sharePage() {
         _uiState.value.activeWebViewUrl?.let { url ->
+            val app = getApplication<Application>()
             val intent = Intent(Intent.ACTION_SEND).apply {
                 putExtra(Intent.EXTRA_TEXT, url)
                 type = "text/plain"
             }
-            val shareIntent = Intent.createChooser(intent, "Share URL")
+            val shareIntent = Intent.createChooser(intent, app.getString(R.string.ai_share_url))
             viewModelScope.launch {
                 _sideEffectChannel.send(GeminiSideEffect.LaunchIntent(shareIntent))
             }
@@ -224,21 +182,21 @@ class GeminiViewModel @Inject constructor(
     }
 
     private fun copyLink() {
+        val app = getApplication<Application>()
         val url = _uiState.value.activeWebViewUrl
         if (url != null) {
             clipboardHelper.copy(url, "Copied URL")
             viewModelScope.launch {
-                _sideEffectChannel.send(GeminiSideEffect.ShowToast(getApplication<Application>().getString(R.string.link_copied)))
+                _sideEffectChannel.send(GeminiSideEffect.ShowToast(app.getString(R.string.ai_link_copied)))
             }
         } else {
             viewModelScope.launch {
-                _sideEffectChannel.send(GeminiSideEffect.ShowToast(getApplication<Application>().getString(R.string.no_url_to_copy)))
+                _sideEffectChannel.send(GeminiSideEffect.ShowToast(app.getString(R.string.no_url_to_copy)))
             }
         }
     }
 
-    private fun goForward()
-    {
+    private fun goForward() {
         viewModelScope.launch {
             _sideEffectChannel.send(GeminiSideEffect.WebViewGoForward)
         }

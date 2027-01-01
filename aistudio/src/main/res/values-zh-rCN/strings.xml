@@ -1,30 +1,47 @@
 <resources>
-    <string name="app_name">AI Studio</string>
-    <string name="new_update_available">有可用更新</string>
-    <string name="update_dialog_message">版本 %1$s 已可用。\n是否下载？</string>
-    <string name="whats_new">更新内容：</string>
-    <string name="skip_this_version">跳过此版本</string>
-    <string name="remind_me_later">稍后提醒</string>
-    <string name="download">下载</string>
     <string name="show_diagram">显示图表</string>
     <string name="preview_html">预览 HTML</string>
     <string name="tap_and_hold_video">长按视频以下载</string>
     <string name="tap_and_hold_audio">长按音频以下载</string>
     <string name="no_media_found">此处未找到媒体</string>
-    <string name="link_copied">链接已复制</string>
+    <string name="ai_link_copied">链接已复制</string>
     <string name="no_url_to_copy">没有可复制的链接</string>
+
     <string name="download_video_here">在此下载视频</string>
     <string name="download_audio_here">在此下载音频</string>
     <string name="save_image">保存图片</string>
+
+    <string name="ai_back_to_gemini">返回 Gemini</string>
+    <string name="ai_menu_settings">设置</string>
     <string name="menu_open_docs">打开文档</string>
     <string name="menu_caffeine">常亮</string>
     <string name="menu_google_flow" translatable="false">Google Flow</string>
     <string name="menu_save_to_file">保存到文件</string>
     <string name="menu_download_video">下载视频</string>
     <string name="menu_download_audio">下载音频</string>
-    <string name="menu_share_page">分享页面</string>
-    <string name="menu_copy_link">复制链接</string>
+    <string name="ai_menu_share_page">分享页面</string>
+    <string name="ai_menu_copy_link">复制链接</string>
     <string name="menu_reload_page">刷新页面</string>
     <string name="menu_go_forward">前进</string>
     <string name="menu_side">菜单位置</string>
+
+    <string name="ai_caffeine_on">常亮模式已开启</string>
+    <string name="ai_caffeine_off">常亮模式已关闭</string>
+    <string name="ai_share_url">分享链接</string>
+    <string name="ai_upload_file">选择上传文件</string>
+    <string name="ai_cannot_open_file_picker">无法打开文件选择器</string>
+    <string name="ai_cannot_handle_link">无法处理此链接</string>
+    <string name="ai_error_handling_link">处理链接出错</string>
+    <string name="ai_cannot_open_link">无法打开链接</string>
+    <string name="ai_saved_to_downloads">已保存到 Download/%1$s</string>
+    <string name="ai_download_failed">下载失败：%1$s</string>
+    <string name="ai_download_failed_http">下载失败：HTTP %1$d</string>
+    <string name="ai_download_failed_webpage">下载失败：服务器返回了网页</string>
+    <string name="ai_notification_downloads_channel">下载</string>
+    <string name="ai_notification_saved">已保存</string>
+    <string name="ai_clipboard_empty">剪贴板为空</string>
+    <string name="ai_text_saved">已保存</string>
+    <string name="ai_save_failed">保存失败：%1$s</string>
+    <string name="ai_close_diagram">关闭图表</string>
+    <string name="ai_close_preview">关闭预览</string>
 </resources>

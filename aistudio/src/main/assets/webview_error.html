@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>连接失败 / Connection Error</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #121212;
+      color: #e8eaed;
+      padding: 24px;
+      box-sizing: border-box;
+    }
+    @media (prefers-color-scheme: light) {
+      body { background: #f8f9fa; color: #202124; }
+      .card { background: #ffffff; border-color: #dadce0; }
+    }
+    .card {
+      max-width: 360px;
+      width: 100%;
+      padding: 24px;
+      border-radius: 16px;
+      background: #1e1f20;
+      border: 1px solid #3c4043;
+      text-align: center;
+    }
+    h1 { font-size: 18px; margin: 0 0 8px; }
+    p { font-size: 14px; opacity: 0.8; margin: 0 0 20px; line-height: 1.5; }
+    button {
+      background: #4189c3;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 24px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>无法加载 AI Studio</h1>
+    <p>请检查网络连接或代理设置后重试。<br>Unable to load page. Check network or proxy settings.</p>
+    <button onclick="if (window.Android && Android.retryLastUrl) Android.retryLastUrl();">重试 / Retry</button>
+  </div>
+</body>
+</html>

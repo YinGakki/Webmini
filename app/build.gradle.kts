@@ -51,7 +51,7 @@ android {
         }
         debug {
             signingConfig = signingConfigs.getByName("debug")
-            isDebuggable = false
+            isDebuggable = true
             buildConfigField("boolean", "EXPERIMENTAL", "true")
         }
     }

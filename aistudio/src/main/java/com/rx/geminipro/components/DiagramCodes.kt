@@ -1,10 +1,14 @@
 package com.rx.geminipro.components
 
+import android.text.TextUtils
+
 fun generateHtmlWithMermaid(mermaidCode: String): String {
+    val escaped = TextUtils.htmlEncode(mermaidCode)
     return """
 <!doctype html>
 <html lang="en">
   <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
       html, body {
         height: 100%;
@@ -15,11 +19,12 @@ fun generateHtmlWithMermaid(mermaidCode: String): String {
       }
       pre.mermaid {
         margin: 0;
+        white-space: pre-wrap;
       }
     </style>
   </head>
   <body>
-    <pre class="mermaid">$mermaidCode</pre>
+    <pre class="mermaid">$escaped</pre>
     <script type="module">
       import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
       mermaid.initialize({ startOnLoad: true });

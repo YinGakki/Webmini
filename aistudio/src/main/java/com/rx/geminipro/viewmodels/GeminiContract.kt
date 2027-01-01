@@ -1,7 +1,6 @@
 package com.rx.geminipro.viewmodels
 
 import android.content.Intent
-import com.rx.geminipro.utils.system.UpdateInfo
 
 data class GeminiUiState(
     val isApplicationReady: Boolean = false,
@@ -15,7 +14,6 @@ data class GeminiUiState(
     val loadingProgress: Int = 0,
     val isVideoSelectionMode: Boolean = false,
     val isAudioSelectionMode: Boolean = false,
-    val updateInfo: UpdateInfo? = null
 )
 
 /** Flips video selection mode. Audio mode is always turned off, so at most one mode is active. */
@@ -34,6 +32,8 @@ enum class ClipboardContentType { NONE, DIAGRAM, HTML }
 
 sealed interface GeminiUiEvent {
     object ApplicationReady : GeminiUiEvent
+    object BackToGeminiClicked : GeminiUiEvent
+    object OpenSettingsClicked : GeminiUiEvent
     object OpenDocsClicked : GeminiUiEvent
     object KeepScreenOnToggled : GeminiUiEvent
     object OpenFlowClicked : GeminiUiEvent
@@ -50,15 +50,13 @@ sealed interface GeminiUiEvent {
     data class LoadingProgressChanged(val progress: Int) : GeminiUiEvent
     object ToggleVideoSelectionMode : GeminiUiEvent
     object ToggleAudioSelectionMode : GeminiUiEvent
-    object DismissUpdateDialog : GeminiUiEvent
-    object UpdateClicked : GeminiUiEvent
-    object SkipUpdateClicked : GeminiUiEvent
 }
 
 sealed interface GeminiSideEffect {
     data class LaunchIntent(val intent: Intent) : GeminiSideEffect
     data class ShowToast(val message: String) : GeminiSideEffect
     data class LoadUrl(val url: String) : GeminiSideEffect
+    object CloseActivity : GeminiSideEffect
     object LaunchSaveToFile : GeminiSideEffect
     object WebViewGoBack : GeminiSideEffect
     object WebViewReload : GeminiSideEffect

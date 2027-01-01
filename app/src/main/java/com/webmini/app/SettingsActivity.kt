@@ -30,6 +30,7 @@ class SettingsActivity : Activity() {
     private lateinit var checkUpdateButton: Button
     private lateinit var updateStatus: TextView
 
+    private lateinit var proxyEnabledSwitch: MaterialSwitch
     private lateinit var proxyHost: EditText
     private lateinit var proxyPort: EditText
     private lateinit var proxyUser: EditText
@@ -64,9 +65,12 @@ class SettingsActivity : Activity() {
 
         findViewById<TextView>(R.id.about_version).text = appVersion
 
-        // The toggles persist on their own. This button restarts the process so
-        // changes that need a fresh start (the optimize hook) take effect.
-        findViewById<Button>(R.id.apply_button).setOnClickListener { restartApp() }
+        // The toggles persist on their own. Save pending edits synchronously
+        // before killing the process so changes are never lost.
+        findViewById<Button>(R.id.apply_button).setOnClickListener {
+            saveProxySettings(commit = true)
+            restartApp()
+        }
 
         // Remove any APK left over from the old in-app update flow.
         UpdateChecker.findDownloadedApk(this)?.delete()
@@ -117,7 +121,7 @@ class SettingsActivity : Activity() {
         findViewById<MaterialSwitch>(id).apply {
             isChecked = appPrefs.getBoolean(key, false)
             setOnCheckedChangeListener { _, checked ->
-                appPrefs.edit().putBoolean(key, checked).apply()
+                appPrefs.edit().putBoolean(key, checked).commit()
                 Log.i(TAG, "$label -> $checked")
             }
         }
@@ -145,7 +149,7 @@ class SettingsActivity : Activity() {
 
     private fun bindProxySettings() {
         val prefs = appPrefs
-        val switch = findViewById<MaterialSwitch>(R.id.proxy_enabled_switch)
+        proxyEnabledSwitch = findViewById(R.id.proxy_enabled_switch)
         proxyHost = findViewById(R.id.proxy_host_input)
         proxyPort = findViewById(R.id.proxy_port_input)
         proxyUser = findViewById(R.id.proxy_user_input)
@@ -153,14 +157,16 @@ class SettingsActivity : Activity() {
         proxyTestStatus = findViewById(R.id.proxy_test_status)
         findViewById<Button>(R.id.proxy_test_button).setOnClickListener { testProxy() }
 
-        switch.isChecked = prefs.getBoolean(ProxySettings.PREF_PROXY_ENABLED, false)
+        proxyEnabledSwitch.isChecked = prefs.getBoolean(ProxySettings.PREF_PROXY_ENABLED, false)
         proxyHost.setText(prefs.getString(ProxySettings.PREF_PROXY_HOST, ""))
         proxyPort.setText(prefs.getString(ProxySettings.PREF_PROXY_PORT, "7890"))
         proxyUser.setText(prefs.getString(ProxySettings.PREF_PROXY_USER, ""))
         proxyPass.setText(prefs.getString(ProxySettings.PREF_PROXY_PASS, ""))
 
-        switch.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean(ProxySettings.PREF_PROXY_ENABLED, checked).apply()
+        proxyEnabledSwitch.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean(ProxySettings.PREF_PROXY_ENABLED, checked).commit()
+            saveProxySettings(commit = true)
+            reloadProxyLive()
         }
     }
 
@@ -180,7 +186,7 @@ class SettingsActivity : Activity() {
                 dialog.dismiss()
                 val selected = AppLanguage.options[which]
                 if (selected != current) {
-                    appPrefs.edit().putString(AppLanguage.PREF_LANGUAGE, selected).apply()
+                    appPrefs.edit().putString(AppLanguage.PREF_LANGUAGE, selected).commit()
                     restartApp()
                 }
             }
@@ -209,19 +215,29 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun saveProxySettings() {
+    private fun saveProxySettings(commit: Boolean = false) {
         if (!::proxyHost.isInitialized) return
-        appPrefs.edit()
+        val editor = appPrefs.edit()
+            .putBoolean(ProxySettings.PREF_PROXY_ENABLED, proxyEnabledSwitch.isChecked)
             .putString(ProxySettings.PREF_PROXY_HOST, proxyHost.text.toString().trim())
             .putString(ProxySettings.PREF_PROXY_PORT, proxyPort.text.toString().trim())
             .putString(ProxySettings.PREF_PROXY_USER, proxyUser.text.toString().trim())
             .putString(ProxySettings.PREF_PROXY_PASS, proxyPass.text.toString())
-            .apply()
+        if (commit) editor.commit() else editor.apply()
+    }
+
+    private fun reloadProxyLive() {
+        runCatching {
+            LocalProxy.start(applicationContext)
+            com.rx.geminipro.AiDownloadProxy.port = LocalProxy.port
+            WebViewProxy.apply()
+        }.onFailure { Log.e(TAG, "live proxy reload failed", it) }
     }
 
     override fun onPause() {
         super.onPause()
-        saveProxySettings()
+        saveProxySettings(commit = true)
+        reloadProxyLive()
     }
 
     private fun checkForUpdates() {
