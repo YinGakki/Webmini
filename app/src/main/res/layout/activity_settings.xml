@@ -91,6 +91,15 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/ai_studio_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="24dp"
+            android:text="@string/open_ai_studio"
+            app:cornerRadius="12dp"
+            style="@style/Widget.Material3.Button.TonalButton" />
+
         <!-- ============ ASSISTANT SECTION ============ -->
         <TextView
             android:layout_width="wrap_content"

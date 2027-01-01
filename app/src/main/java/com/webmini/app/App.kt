@@ -3,6 +3,7 @@ package com.webmini.app
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import dagger.hilt.android.HiltAndroidApp
 import com.webmini.app.webview.CrashTracker
 import com.webmini.app.webview.Hooker
 import com.webmini.app.webview.WebViewUtil
@@ -28,6 +29,7 @@ import com.webmini.app.webview.WebViewUtil
  * The hooks log and swallow their own failures, so no extra try/catch is needed
  * around them.
  */
+@HiltAndroidApp
 class App : Application() {
 
     override fun attachBaseContext(base: Context) {

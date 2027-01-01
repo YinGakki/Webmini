@@ -44,6 +44,9 @@ class SettingsActivity : Activity() {
 
         findViewById<Button>(R.id.assistant_button).setOnClickListener { openAssistantSettings() }
         findViewById<Button>(R.id.webview_manager_button).setOnClickListener { showWebViewManager() }
+        findViewById<Button>(R.id.ai_studio_button).setOnClickListener {
+            startActivity(Intent(this, com.rx.geminipro.MainActivity::class.java))
+        }
 
         // Persists immediately; takes effect after "Apply & restart".
         bindPrefSwitch(R.id.webview_optimize_switch, App.PREF_WEBVIEW_OPTIMIZE, "Optimize WebView")

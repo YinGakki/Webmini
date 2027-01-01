@@ -98,6 +98,7 @@
     <string name="retry">Retry</string>
     <string name="close_app">Close app</string>
     <string name="proxy_settings">Proxy settings</string>
+    <string name="open_ai_studio">Open AI Studio</string>
     <string name="no_browser_available">No browser available</string>
     <string name="text_copied">Text copied — paste it into %1$s</string>
     <string name="download_starting">Downloading...</string>
