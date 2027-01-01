@@ -36,6 +36,13 @@ object SiteConfig {
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
+    /** Keeps the spoofed desktop UA current by copying the WebView's own Chrome version token. */
+    fun dynamicUserAgent(current: String?): String {
+        val chrome = Regex("Chrome/[.0-9]+").find(current.orEmpty())?.value ?: "Chrome/131.0.0.0"
+        return "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) $chrome Mobile Safari/537.36"
+    }
+
     /**
      * Sent with every top-level load. An empty X-Requested-With stops the
      * WebView from announcing the app package to Google.

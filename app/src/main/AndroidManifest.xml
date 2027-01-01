@@ -179,6 +179,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".PreviewActivity"
+            android:exported="false"
+            android:label="@string/preview_title_html"
+            android:theme="@style/AppTheme" />
+
         <!--
           Digital assistant (Settings > Default apps > Digital assistant app). The three
           services are what makes Webmini selectable; invoking the assistant opens the app

@@ -10,6 +10,19 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <TextView
+        android:id="@+id/quick_menu_button"
+        android:layout_width="28dp"
+        android:layout_height="64dp"
+        android:layout_gravity="end|center_vertical"
+        android:alpha="0.55"
+        android:background="?attr/selectableItemBackground"
+        android:contentDescription="@string/quick_menu"
+        android:gravity="center"
+        android:text="⋮"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="20sp" />
+
     <!-- Loading overlay — spinning logo with fade in/out.
          Background matches the page (see status_bar_bg in values*/colors.xml).
          Stays visible until the page has fully loaded its theme to avoid white flash. -->

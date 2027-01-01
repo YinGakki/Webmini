@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -14,6 +15,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -22,6 +24,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.splashscreen.SplashScreenViewProvider
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.webmini.app.webview.CrashTracker
 import com.webmini.app.webview.WebViewManagerDialog
 import com.webmini.app.webview.WebViewUtil
@@ -58,6 +61,9 @@ class MainActivity : Activity() {
      * the loading overlay again.
      */
     internal var initialLoadComplete = false
+
+    /** Text waiting for the ACTION_CREATE_DOCUMENT result of "Save clipboard". */
+    private var pendingClipboardText: String? = null
 
     internal val share = ShareHandler(this)
 
@@ -109,6 +115,7 @@ class MainActivity : Activity() {
 
         // Also called again if the renderer ever dies (see recreateMainWebView).
         setupMainWebView()
+        findViewById<View>(R.id.quick_menu_button).setOnClickListener { showQuickMenu() }
 
         CacheCleaner.sweep(this)
         WelcomeDialog.showIfNeeded(this)
@@ -130,6 +137,104 @@ class MainActivity : Activity() {
      * play their own exit animation (an icon that zooms to fill the screen).
      * Below Android 12 only the theme swap from Theme.AppSplash to AppTheme applies.
      */
+    /** Side-handle menu with the most useful Gemini and AI Studio actions. */
+    private fun showQuickMenu() {
+        val clipboard = clipboardText()
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        actions += getString(R.string.menu_ai_studio) to {
+            startActivity(Intent(this, com.rx.geminipro.MainActivity::class.java))
+        }
+        actions += getString(R.string.menu_settings) to {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        actions += getString(R.string.menu_reload) to { webViewOrNull?.reload() }
+        if (webViewOrNull?.canGoForward() == true) {
+            actions += getString(R.string.menu_forward) to { webViewOrNull?.goForward() }
+        }
+        actions += getString(R.string.menu_share_page) to {
+            webViewOrNull?.url?.let { shareText(null, it) }
+        }
+        actions += getString(R.string.menu_copy_link) to {
+            webViewOrNull?.url?.let {
+                if (copyText(it)) Toast.makeText(this, R.string.link_copied, Toast.LENGTH_SHORT).show()
+            }
+        }
+        val caffeineOn = window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+        actions += getString(if (caffeineOn) R.string.menu_caffeine_on else R.string.menu_caffeine_off) to {
+            toggleCaffeine()
+        }
+        actions += getString(R.string.menu_save_clipboard) to { saveClipboardToFile() }
+        if (MermaidPreview.isMermaid(clipboard)) {
+            actions += getString(R.string.menu_preview_mermaid) to { previewClipboardMermaid() }
+        }
+        if (MermaidPreview.isHtml(clipboard)) {
+            actions += getString(R.string.menu_preview_html) to { previewClipboardHtml() }
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.quick_menu)
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun clipboardText(): String? = try {
+        val manager = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+        manager?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun toggleCaffeine() {
+        val on = window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+        if (on) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        Toast.makeText(this, if (on) R.string.caffeine_off else R.string.caffeine_on, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun saveClipboardToFile() {
+        val text = clipboardText()
+        if (text.isNullOrEmpty()) {
+            Toast.makeText(this, R.string.clipboard_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingClipboardText = text
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TITLE, "gemini-note.txt")
+        startActivityForResult(intent, REQUEST_SAVE_TEXT)
+    }
+
+    private fun previewClipboardMermaid() {
+        val text = clipboardText()
+        if (!MermaidPreview.isMermaid(text)) {
+            Toast.makeText(this, R.string.preview_not_mermaid, Toast.LENGTH_SHORT).show()
+            return
+        }
+        startActivity(
+            Intent(this, PreviewActivity::class.java)
+                .putExtra(PreviewActivity.EXTRA_TITLE, getString(R.string.preview_title_mermaid))
+                .putExtra(PreviewActivity.EXTRA_HTML, MermaidPreview.htmlForMermaid(text.orEmpty()))
+        )
+    }
+
+    private fun previewClipboardHtml() {
+        val text = clipboardText()
+        if (!MermaidPreview.isHtml(text)) {
+            Toast.makeText(this, R.string.preview_not_html, Toast.LENGTH_SHORT).show()
+            return
+        }
+        startActivity(
+            Intent(this, PreviewActivity::class.java)
+                .putExtra(PreviewActivity.EXTRA_TITLE, getString(R.string.preview_title_html))
+                .putExtra(PreviewActivity.EXTRA_HTML, text)
+        )
+    }
+
     private fun installSplash() {
         val splash = installSplashScreen()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
@@ -344,7 +449,7 @@ class MainActivity : Activity() {
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
 
-            userAgentString = SiteConfig.USER_AGENT
+            userAgentString = SiteConfig.dynamicUserAgent(settings.userAgentString)
 
             // Page text size from Settings (percent). Re-read in onResume.
             textZoom = textZoomPercent
@@ -515,6 +620,19 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQUEST_SAVE_TEXT) {
+            val text = pendingClipboardText
+            pendingClipboardText = null
+            if (resultCode == RESULT_OK && data?.data != null && text != null) {
+                try {
+                    contentResolver.openOutputStream(data.data!!)?.use { it.write(text.toByteArray()) }
+                    Toast.makeText(this, R.string.text_saved, Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this, getString(R.string.save_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
+                }
+            }
+            return
+        }
         if (!fileChooser.onActivityResult(requestCode, resultCode, data)) {
             super.onActivityResult(requestCode, resultCode, data)
         }
@@ -554,5 +672,6 @@ class MainActivity : Activity() {
     private companion object {
         const val TAG = SiteConfig.LOG_TAG
         const val SPLASH_FADE_MS = 300L
+        const val REQUEST_SAVE_TEXT = 1001
     }
 }
